@@ -1,0 +1,9 @@
+{
+  "owner_number": "62812xxxxx@c.us",
+  "registry_backend": "excel",
+  "groups_file": "data/groups.xlsx",
+  "delay_min_sec": 30,
+  "delay_max_sec": 90,
+  "db_path": "data/broadcast.db",
+  "media_dir": "data/media"
+}
