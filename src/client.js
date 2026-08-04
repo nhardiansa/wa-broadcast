@@ -5,6 +5,7 @@ const {
   fetchLatestBaileysVersion
 } = require('@whiskeysockets/baileys');
 const { Boom } = require('@hapi/boom');
+const qrcode = require('qrcode-terminal');
 
 async function createClient() {
   const { state, saveCreds } = await useMultiFileAuthState('auth_info_baileys');
@@ -14,7 +15,6 @@ async function createClient() {
   const sock = makeWASocket({
     version,
     auth: state,
-    printQRInTerminal: true,
     markOnlineOnConnect: true
   });
 
@@ -24,7 +24,13 @@ async function createClient() {
   const ready = new Promise(resolve => { readyResolve = resolve; });
 
   sock.ev.on('connection.update', (update) => {
-    const { connection, lastDisconnect } = update;
+    const { connection, lastDisconnect, qr } = update;
+
+    if (qr) {
+      console.log('Scan QR ini dengan WhatsApp Anda (Menu > Perangkat Tertaut):');
+      qrcode.generate(qr, { small: true });
+    }
+
     if (connection === 'open') {
       console.log('Client is ready.');
       readyResolve();
@@ -34,11 +40,9 @@ async function createClient() {
         : true;
       if (shouldReconnect) {
         console.log('Disconnected, reconnecting...');
-        setTimeout(() => {
-          process.exit(0);
-        }, 1000);
+        setTimeout(() => process.exit(0), 1000);
       } else {
-        console.log('Logged out. Scan QR again.');
+        console.log('Logged out. Hapus auth_info_baileys/ lalu scan QR lagi.');
       }
     }
   });
