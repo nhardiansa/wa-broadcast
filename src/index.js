@@ -23,7 +23,9 @@ async function main() {
 
   client.on('message', async (msg) => {
     try {
-      if (!isOwner(msg, config.owner_number)) return;
+      const owner = await isOwner(msg, config.owner_number);
+      console.log(`[DEBUG] from=${msg.from} author=${msg.author} fromMe=${msg.fromMe} body="${msg.body}" isOwner=${owner}`);
+      if (!owner) return;
       const parsed = parseCommand(msg.body);
       if (!parsed) return;
 
