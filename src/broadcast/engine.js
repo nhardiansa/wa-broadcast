@@ -15,24 +15,29 @@ async function runBroadcast({ db, broadcastId, delayMin, delayMax, sendFn, onPro
   let sent = b.sent;
   let failed = b.failed;
   let isFirst = sent === 0 && failed === 0;
+  let delayNext = 0;
 
-  for (const item of items) {
-    if (!isFirst) await sleep(randomDelay(delayMin, delayMax) * 1000);
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    if (!isFirst) await sleep(delayNext * 1000);
     isFirst = false;
+    const isLast = i === items.length - 1;
     try {
       await sendFn(b, item);
       sent++;
       db.prepare('UPDATE broadcast_items SET status = ?, sent_at = ? WHERE id = ?')
         .run('sent', new Date().toISOString(), item.id);
       db.prepare('UPDATE broadcasts SET sent = ? WHERE id = ?').run(sent, broadcastId);
-      if (onProgress) await onProgress({ ok: true, group: item.group_name, sent, failed, total: b.total });
+      delayNext = isLast ? null : randomDelay(delayMin, delayMax);
+      if (onProgress) await onProgress({ ok: true, group: item.group_name, sent, failed, total: b.total, isLast, delayNext });
     } catch (err) {
       failed++;
       const msg = String((err && err.message) || err);
       db.prepare('UPDATE broadcast_items SET status = ?, error = ? WHERE id = ?')
         .run('failed', msg, item.id);
       db.prepare('UPDATE broadcasts SET failed = ? WHERE id = ?').run(failed, broadcastId);
-      if (onProgress) await onProgress({ ok: false, group: item.group_name, error: msg, sent, failed, total: b.total });
+      delayNext = isLast ? null : randomDelay(delayMin, delayMax);
+      if (onProgress) await onProgress({ ok: false, group: item.group_name, error: msg, sent, failed, total: b.total, isLast, delayNext });
     }
   }
 

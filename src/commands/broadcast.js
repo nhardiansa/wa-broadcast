@@ -1,7 +1,7 @@
 const { parseTagArg } = require('./parser');
 const { getBody, getQuotedMsg } = require('../wa-utils');
 
-async function handleBroadcast({ sock, registry, msg, planStore, reply }) {
+async function handleBroadcast({ sock, registry, msg, planStore, reply, config }) {
   const args = getBody(msg).replace('!broadcast', '').trim();
   const tag = parseTagArg(args);
   if (!tag) {
@@ -24,8 +24,9 @@ async function handleBroadcast({ sock, registry, msg, planStore, reply }) {
     groups,
     tag
   });
+  const cfg = config || { delay_min_sec: 30, delay_max_sec: 90 };
   const list = groups.map((g, i) => `${i + 1}. ${g.name}`).join('\n');
-  const sent = await reply(`Rencana broadcast tag "${tag}" — ${groups.length} grup:\n${list}\n\nReply !yes untuk kirim, !cancel untuk batal.`);
+  const sent = await reply(`Rencana broadcast tag "${tag}" — ${groups.length} grup:\n${list}\n\nDelay antar grup: ${cfg.delay_min_sec}-${cfg.delay_max_sec} dtk acak.\n\nReply !yes untuk kirim, !cancel untuk batal.`);
   planStore.setPlanMessageId(plan.id, sent.key.id);
 }
 

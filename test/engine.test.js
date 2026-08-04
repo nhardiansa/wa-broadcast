@@ -68,7 +68,7 @@ test('runBroadcast marks failed and continues', async () => {
   resetDb();
 });
 
-test('runBroadcast onProgress receives ok and error info', async () => {
+test('runBroadcast onProgress receives ok and error info with delayNext/isLast', async () => {
   const { db, bid } = setupDb();
   const events = [];
   let n = 0;
@@ -81,6 +81,30 @@ test('runBroadcast onProgress receives ok and error info', async () => {
   assert.strictEqual(events[1].ok, true);
   assert.strictEqual(events[2].ok, false);
   assert.strictEqual(events[2].error, 'x');
+  assert.strictEqual(events[0].isLast, false);
+  assert.strictEqual(events[0].delayNext, 0);
+  assert.strictEqual(events[1].delayNext, 0);
+  assert.strictEqual(events[2].isLast, true);
+  assert.strictEqual(events[2].delayNext, null);
+  db.close();
+  resetDb();
+});
+
+test('runBroadcast sets delayNext within range for non-last items', async () => {
+  const { db, bid } = setupDb();
+  const events = [];
+  await runBroadcast({
+    db, broadcastId: bid, delayMin: 2, delayMax: 5,
+    sendFn: async () => {},
+    onProgress: async (info) => events.push(info)
+  });
+  for (const e of events) {
+    if (e.isLast) {
+      assert.strictEqual(e.delayNext, null);
+    } else {
+      assert.ok(e.delayNext >= 2 && e.delayNext <= 5, `delayNext ${e.delayNext} out of range`);
+    }
+  }
   db.close();
   resetDb();
 });

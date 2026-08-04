@@ -3,6 +3,17 @@ const { runBroadcast } = require('../broadcast/engine');
 const { sendOne } = require('../broadcast/sender');
 const { getQuotedMsg, getBody } = require('../wa-utils');
 
+function makeOnProgress(reply) {
+  return async (info) => {
+    const mark = info.ok ? '✓' : '✗';
+    const base = info.ok
+      ? `[${info.sent}/${info.total}] ${mark} ${info.group}`
+      : `[${info.sent + info.failed}/${info.total}] ${mark} ${info.group} — ${info.error}`;
+    const tail = info.isLast ? '' : ` — delay ke berikutnya: ${info.delayNext} dtk`;
+    await reply(base + tail);
+  };
+}
+
 async function handleYes({ sock, msg, planStore, db, config, reply, sendFn, downloadMediaFn }) {
   const quoted = getQuotedMsg(msg);
   if (!quoted) {
@@ -68,13 +79,7 @@ async function handleYes({ sock, msg, planStore, db, config, reply, sendFn, down
       db, broadcastId,
       delayMin: config.delay_min_sec, delayMax: config.delay_max_sec,
       sendFn: sender,
-      onProgress: async (info) => {
-        const mark = info.ok ? '✓' : '✗';
-        const line = info.ok
-          ? `[${info.sent}/${info.total}] ${mark} ${info.group}`
-          : `[${info.sent + info.failed}/${info.total}] ${mark} ${info.group} — ${info.error}`;
-        await reply(line);
-      }
+      onProgress: makeOnProgress(reply)
     });
     const b = db.prepare('SELECT * FROM broadcasts WHERE id = ?').get(broadcastId);
     await reply(`Selesai: ${b.sent} terkirim, ${b.failed} gagal.`);
@@ -113,13 +118,7 @@ async function handleResume({ sock, msg, db, config, reply, sendFn }) {
       db, broadcastId: b.id,
       delayMin: config.delay_min_sec, delayMax: config.delay_max_sec,
       sendFn: sender,
-      onProgress: async (info) => {
-        const mark = info.ok ? '✓' : '✗';
-        const line = info.ok
-          ? `[${info.sent}/${info.total}] ${mark} ${info.group}`
-          : `[${info.sent + info.failed}/${info.total}] ${mark} ${info.group} — ${info.error}`;
-        await reply(line);
-      }
+      onProgress: makeOnProgress(reply)
     });
     const bb = db.prepare('SELECT * FROM broadcasts WHERE id = ?').get(b.id);
     await reply(`Selesai: ${bb.sent} terkirim, ${bb.failed} gagal.`);
