@@ -40,7 +40,7 @@ async function connect() {
 
         const chatJid = (msg.key && msg.key.remoteJid) || ownerJid;
         const reply = async (t) => {
-          await sock.sendMessage(chatJid, { text: t }, { quoted: msg });
+          return sock.sendMessage(chatJid, { text: t }, { quoted: msg });
         };
 
         const ctx = { sock, registry, db, config, msg, planStore, reply };
