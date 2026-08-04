@@ -5,3 +5,5 @@ data/
 .wwebjs_cache/
 auth_info_baileys/
 credentials/
+bot.log
+bot.err.log
