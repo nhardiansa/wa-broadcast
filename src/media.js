@@ -1,5 +1,7 @@
 const fs = require('fs');
 const path = require('path');
+const { downloadMediaMessage } = require('@whiskeysockets/baileys');
+const { getType } = require('./wa-utils');
 
 const EXT_BY_MIME = {
   'image/jpeg': '.jpg',
@@ -13,27 +15,36 @@ function mimeToExt(mime) {
   return EXT_BY_MIME[mime] || '';
 }
 
-function mediaType(message) {
-  const t = message && message.type;
-  if (t === 'chat' || t === 'text') return 'text';
-  if (t === 'image' || t === 'video' || t === 'sticker') return 'image';
-  if (t === 'document' || t === 'audio' || t === 'ptt') return 'document';
-  return 'text';
-}
-
 function safeName(name) {
   return String(name).replace(/[^a-zA-Z0-9._-]/g, '_');
 }
 
-async function downloadMedia(message, mediaDir, key) {
-  const media = await message.downloadMedia();
-  if (!media) return null;
+async function downloadMedia(msg, sock, mediaDir, key, downloader = downloadMediaMessage) {
+  const type = getType(msg);
+  let mimetype = '';
+  let filename = '';
+  if (type === 'image') {
+    const im = msg.message.imageMessage || msg.message.videoMessage;
+    mimetype = im.mimetype || 'image/jpeg';
+    filename = im.fileName || `media${mimeToExt(mimetype)}`;
+  } else if (type === 'document') {
+    const dm = msg.message.documentMessage || msg.message.audioMessage;
+    mimetype = dm.mimetype || 'application/octet-stream';
+    filename = dm.fileName || `media${mimeToExt(mimetype)}`;
+  } else {
+    return null;
+  }
+
+  const buffer = await downloader(msg, 'buffer', {}, { reuploadRequest: sock.updateMediaMessage });
+  if (!buffer) return null;
+
   fs.mkdirSync(mediaDir, { recursive: true });
-  const original = media.filename || `media${mimeToExt(media.mimetype)}`;
-  const filename = `${key}_${safeName(original)}`;
-  const filePath = path.join(mediaDir, filename);
-  fs.writeFileSync(filePath, Buffer.from(media.data, 'base64'));
-  return { filePath, mimetype: media.mimetype, filename: original };
+  const outName = `${key}_${safeName(filename)}`;
+  const filePath = path.join(mediaDir, outName);
+  fs.writeFileSync(filePath, buffer);
+  return { filePath, mimetype, filename };
 }
 
-module.exports = { mediaType, downloadMedia, mimeToExt };
+const mediaType = getType;
+
+module.exports = { downloadMedia, mimeToExt, mediaType };

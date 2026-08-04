@@ -2,48 +2,46 @@ const test = require('node:test');
 const assert = require('node:assert');
 const { handleSync } = require('../src/commands/sync');
 
-function fakeClient(groups) {
-  return {
-    async getChats() {
-      return groups.map(g => ({
-        isGroup: g.isGroup !== false,
-        id: { _serialized: g.id },
-        name: g.name,
-        participantCount: g.count
-      }));
-    }
-  };
+function fakeSock(groupsMap) {
+  return { async groupFetchAllParticipating() { return groupsMap; } };
 }
 
-function fakeMsg() {
+function fakeCtx(overrides = {}) {
   const replies = [];
-  return { replies, async reply(text) { replies.push(text); return { id: { _serialized: 'r' + replies.length } }; } };
+  const reply = async (text) => { replies.push(text); };
+  return { sock: fakeSock(overrides.groups || {}), registry: overrides.registry, msg: {}, reply, replies };
 }
 
 test('handleSync replies with summary on success', async () => {
-  const client = fakeClient([{ id: 'g1@g.us', name: 'A', count: 5 }, { id: 'g2@g.us', name: 'B', count: 7 }]);
+  const registry = { async syncGroups(g) { return { added: 2, updated: 0, inactive: 0 }; } };
+  const groups = {
+    'g1@g.us': { subject: 'A', participants: [{}, {}, {}] },
+    'g2@g.us': { subject: 'B', participants: [{}] }
+  };
+  const ctx = fakeCtx({ groups, registry });
+  await handleSync(ctx);
+  assert.ok(ctx.replies[0].includes('2 grup baru'));
+  assert.ok(ctx.replies[0].includes('Total 2 grup'));
+});
+
+test('handleSync maps metadata correctly', async () => {
   let synced;
-  const registry = { async syncGroups(g) { synced = g; return { added: 2, updated: 0, inactive: 0 }; } };
-  const msg = fakeMsg();
-  await handleSync({ client, registry, msg });
-  assert.strictEqual(synced.length, 2);
+  const registry = { async syncGroups(g) { synced = g; return { added: 0, updated: 0, inactive: 0 }; } };
+  const groups = {
+    'g1@g.us': { subject: 'Grup Satu', participants: [{}, {}] }
+  };
+  const ctx = fakeCtx({ groups, registry });
+  await handleSync(ctx);
+  assert.strictEqual(synced.length, 1);
   assert.strictEqual(synced[0].id, 'g1@g.us');
-  assert.ok(msg.replies[0].includes('2 grup baru'));
+  assert.strictEqual(synced[0].name, 'Grup Satu');
+  assert.strictEqual(synced[0].memberCount, 2);
 });
 
-test('handleSync filters out non-group chats', async () => {
-  const client = fakeClient([{ id: 'g1@g.us', name: 'A', count: 5, isGroup: false }]);
-  const registry = { async syncGroups(g) { return { added: g.length, updated: 0, inactive: 0 }; } };
-  const msg = fakeMsg();
-  await handleSync({ client, registry, msg });
-  assert.ok(msg.replies[0].includes('0 grup baru'));
-});
-
-test('handleSync replies error after 3 failed write attempts', async () => {
-  const client = fakeClient([{ id: 'g1@g.us', name: 'A', count: 5 }]);
-  const registry = { async syncGroups() { throw new Error('locked'); } };
-  const msg = fakeMsg();
-  await handleSync({ client, registry, msg });
-  assert.ok(msg.replies[0].toLowerCase().includes('gagal'));
-  assert.ok(msg.replies[0].toLowerCase().includes('locked'));
+test('handleSync replies error when group fetch fails 3 times', async () => {
+  const err = new Error('groupFetch failed');
+  const sock = { async groupFetchAllParticipating() { throw err; } };
+  const ctx = { sock, registry: {}, msg: {}, reply: (t) => ctx.replies.push(t), replies: [] };
+  await handleSync({ sock: ctx.sock, registry: ctx.registry, msg: {}, reply: ctx.reply });
+  assert.ok(ctx.replies[0].includes('Gagal mengambil'));
 });

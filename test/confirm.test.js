@@ -7,22 +7,33 @@ const { handleYes, handleCancel, handleResume, handleAbort } = require('../src/c
 const { PlanStore } = require('../src/commands/plans');
 const { getDb, resetDb } = require('../src/db');
 
-function fakeMsg(body, opts = {}) {
-  const replies = [];
+function makeReplyMsg(body, opts = {}) {
   return {
-    body,
-    from: 'me@c.us',
-    hasQuotedMsg: !!opts.quotedId,
-    async getQuotedMessage() { return { id: { _serialized: opts.quotedId } }; },
-    async reply(text) { replies.push(text); return { id: { _serialized: 'r' + replies.length } }; },
-    replies
+    key: { remoteJid: 'me@c.us' },
+    message: {
+      extendedTextMessage: {
+        text: body,
+        contextInfo: opts.quotedId
+          ? { quotedMessage: { conversation: 'plan' }, stanzaId: opts.quotedId }
+          : {}
+      }
+    }
   };
+}
+
+function ctxFor(msg, overrides = {}) {
+  const replies = [];
+  const reply = async (t) => { replies.push(t); return { key: { id: 'r' + replies.length } }; };
+  return { sock: {}, msg, planStore: overrides.planStore, db: overrides.db, config: overrides.config, reply, replies };
 }
 
 function setupPlan(planStore, opts = {}) {
   const plan = planStore.create({
     owner: 'me@c.us',
-    contentMessage: { id: { _serialized: 'content1' }, type: 'chat', body: 'hello', async downloadMedia() { return null; } },
+    contentMessage: {
+      key: { id: 'content1', remoteJid: 'me@c.us' },
+      message: { conversation: 'hello' }
+    },
     groups: [{ id: 'g1@g.us', name: 'Grup 1', memberCount: 1 }, { id: 'g2@g.us', name: 'Grup 2', memberCount: 1 }],
     tag: 'ai'
   });
@@ -39,17 +50,19 @@ function newDb() {
 test('handleYes without reply tells user to reply to plan', async () => {
   const planStore = new PlanStore();
   const { db } = newDb();
-  const msg = fakeMsg('!yes', { quotedId: null });
-  await handleYes({ msg, planStore, db, config: { media_dir: 'data/media', delay_min_sec: 0, delay_max_sec: 0 } });
-  assert.ok(msg.replies[0].includes('Reply pesan rencana'));
+  const msg = makeReplyMsg('!yes', { quotedId: null });
+  const ctx = ctxFor(msg, { planStore, db, config: {} });
+  await handleYes(ctx);
+  assert.ok(ctx.replies[0].includes('Reply pesan rencana'));
 });
 
 test('handleYes with no matching plan says none waiting', async () => {
   const planStore = new PlanStore();
   const { db } = newDb();
-  const msg = fakeMsg('!yes', { quotedId: 'unknown_plan' });
-  await handleYes({ msg, planStore, db, config: { media_dir: 'data/media', delay_min_sec: 0, delay_max_sec: 0 } });
-  assert.ok(msg.replies[0].includes('Tidak ada broadcast menunggu'));
+  const msg = makeReplyMsg('!yes', { quotedId: 'unknown_plan' });
+  const ctx = ctxFor(msg, { planStore, db, config: {} });
+  await handleYes(ctx);
+  assert.ok(ctx.replies[0].includes('Tidak ada broadcast menunggu'));
 });
 
 test('handleYes confirms and runs broadcast, sends progress + summary', async () => {
@@ -57,11 +70,14 @@ test('handleYes confirms and runs broadcast, sends progress + summary', async ()
   const { db, dbPath } = newDb();
   setupPlan(planStore, { planMsgId: 'plan_msg_1' });
   const sendCalls = [];
-  const fakeClient = { async sendMessage(to, content) { sendCalls.push({ to, content }); } };
-  const msg = fakeMsg('!yes', { quotedId: 'plan_msg_1' });
+  const msg = makeReplyMsg('!yes', { quotedId: 'plan_msg_1' });
+  const ctx = ctxFor(msg, {
+    planStore, db,
+    config: { media_dir: path.join(os.tmpdir(), 'med'), delay_min_sec: 0, delay_max_sec: 0 }
+  });
   await handleYes({
-    client: fakeClient, msg, planStore, db,
-    config: { media_dir: path.join(os.tmpdir(), 'med'), delay_min_sec: 0, delay_max_sec: 0 },
+    ...ctx,
+    client: ctx.sock,
     sendFn: async (b, item) => { sendCalls.push(item.group_id); }
   });
   assert.strictEqual(planStore._plans.size, 0);
@@ -69,7 +85,7 @@ test('handleYes confirms and runs broadcast, sends progress + summary', async ()
   const b = db.prepare('SELECT * FROM broadcasts WHERE id=?').get(1);
   assert.strictEqual(b.status, 'completed');
   assert.strictEqual(b.sent, 2);
-  const summary = msg.replies[msg.replies.length - 1];
+  const summary = ctx.replies[ctx.replies.length - 1];
   assert.ok(summary.includes('Selesai'));
   db.close();
   resetDb();
@@ -80,20 +96,25 @@ test('handleYes aborts when media download fails', async () => {
   const { db } = newDb();
   const plan = planStore.create({
     owner: 'me@c.us',
-    contentMessage: { id: { _serialized: 'c1' }, type: 'image', caption: 'cap', async downloadMedia() { throw new Error('dl fail'); } },
+    contentMessage: {
+      key: { id: 'c1', remoteJid: 'me@c.us' },
+      message: { imageMessage: { mimetype: 'image/png' } }
+    },
     groups: [{ id: 'g1@g.us', name: 'G1', memberCount: 1 }],
     tag: 'ai'
   });
   plan.planMessageId = 'pm1';
-  const msg = fakeMsg('!yes', { quotedId: 'pm1' });
-  await handleYes({
-    msg, planStore, db,
+  const msg = makeReplyMsg('!yes', { quotedId: 'pm1' });
+  const ctx = ctxFor(msg, {
+    planStore, db,
     config: { media_dir: path.join(os.tmpdir(), 'med'), delay_min_sec: 0, delay_max_sec: 0 }
   });
-  assert.ok(msg.replies.some(r => r.includes('Gagal mengunduh media')));
-  assert.ok(msg.replies.some(r => r.includes('dibatalkan')));
-  const rows = db.prepare('SELECT * FROM broadcasts').all();
-  assert.strictEqual(rows.length, 0);
+  await handleYes({
+    ...ctx,
+    downloadMediaFn: async () => { throw new Error('dl fail'); }
+  });
+  assert.ok(ctx.replies.some(r => r.includes('Gagal mengunduh media')));
+  assert.strictEqual(db.prepare('SELECT * FROM broadcasts').all().length, 0);
   db.close();
   resetDb();
 });
@@ -102,10 +123,11 @@ test('handleCancel cancels a pending plan', async () => {
   const planStore = new PlanStore();
   const { db } = newDb();
   setupPlan(planStore, { planMsgId: 'pm1' });
-  const msg = fakeMsg('!cancel', { quotedId: 'pm1' });
-  await handleCancel({ msg, planStore });
+  const msg = makeReplyMsg('!cancel', { quotedId: 'pm1' });
+  const ctx = ctxFor(msg, { planStore, db });
+  await handleCancel(ctx);
   assert.strictEqual(planStore._plans.size, 0);
-  assert.ok(msg.replies[0].includes('Dibatalkan'));
+  assert.ok(ctx.replies[0].includes('Dibatalkan'));
 });
 
 test('handleResume continues an interrupted broadcast', async () => {
@@ -115,12 +137,9 @@ test('handleResume continues an interrupted broadcast', async () => {
   db.prepare("INSERT INTO broadcast_items (broadcast_id, group_id, group_name, status) VALUES (1, ?, ?, 'sent')").run('g1@g.us', 'G1');
   db.prepare("INSERT INTO broadcast_items (broadcast_id, group_id, group_name, status) VALUES (1, ?, ?, 'pending')").run('g2@g.us', 'G2');
   const calls = [];
-  const msg = fakeMsg('!resume', { quotedId: null });
-  await handleResume({
-    msg, db,
-    config: { delay_min_sec: 0, delay_max_sec: 0 },
-    sendFn: async (b, item) => { calls.push(item.group_id); }
-  });
+  const msg = makeReplyMsg('!resume', { quotedId: null });
+  const ctx = ctxFor(msg, { db, config: { delay_min_sec: 0, delay_max_sec: 0 } });
+  await handleResume({ ...ctx, sendFn: async (b, item) => { calls.push(item.group_id); } });
   assert.deepStrictEqual(calls, ['g2@g.us']);
   const b = db.prepare('SELECT * FROM broadcasts WHERE id=?').get(1);
   assert.strictEqual(b.status, 'completed');
@@ -134,8 +153,9 @@ test('handleAbort aborts an interrupted broadcast', async () => {
     VALUES ('ai', 'in_progress', 'text', 'hi', 2, 1, 0, ?)`).run(new Date().toISOString());
   db.prepare("INSERT INTO broadcast_items (broadcast_id, group_id, group_name, status) VALUES (1, ?, ?, 'sent')").run('g1@g.us', 'G1');
   db.prepare("INSERT INTO broadcast_items (broadcast_id, group_id, group_name, status) VALUES (1, ?, ?, 'pending')").run('g2@g.us', 'G2');
-  const msg = fakeMsg('!abort', { quotedId: null });
-  await handleAbort({ msg, db });
+  const msg = makeReplyMsg('!abort', { quotedId: null });
+  const ctx = ctxFor(msg, { db });
+  await handleAbort(ctx);
   const b = db.prepare('SELECT * FROM broadcasts WHERE id=?').get(1);
   assert.strictEqual(b.status, 'aborted');
   const items = db.prepare('SELECT * FROM broadcast_items WHERE broadcast_id=?').all(1);

@@ -4,6 +4,7 @@ const { createClient } = require('./client');
 const { createRegistry } = require('./registry');
 const { getDb } = require('./db');
 const { isOwner } = require('./auth');
+const { getBody, getSenderNumber } = require('./wa-utils');
 const { parseCommand } = require('./commands/parser');
 const { PlanStore } = require('./commands/plans');
 const { handleSync } = require('./commands/sync');
@@ -16,79 +17,70 @@ async function main() {
   const configPath = path.join(__dirname, '..', 'config.json');
   const config = loadConfig(configPath);
 
-  const { client, ready } = createClient();
+  const { sock, ready } = await createClient();
   const registry = createRegistry(config);
   const db = getDb(path.join(__dirname, '..', config.db_path));
   const planStore = new PlanStore();
 
-  client.on('message', async (msg) => {
-    try {
-      const owner = await isOwner(msg, config.owner_number);
-      if (!owner) return;
-      const parsed = parseCommand(msg.body);
-      if (!parsed) return;
+  const ownerJid = config.owner_number;
 
-      const ctx = { client, registry, db, config, msg, planStore };
+  sock.ev.on('messages.upsert', async ({ messages, type }) => {
+    for (const msg of messages) {
+      try {
+        const fromMe = !!(msg.key && msg.key.fromMe);
+        const senderNumber = getSenderNumber(msg);
+        let isOwnerMsg = fromMe;
+        if (!isOwnerMsg) {
+          isOwnerMsg = isOwner(msg, ownerJid, senderNumber);
+        }
+        if (!isOwnerMsg) continue;
 
-      switch (parsed.command) {
-        case '!sync':
-          await handleSync(ctx);
-          break;
-        case '!broadcast':
-          await handleBroadcast(ctx);
-          break;
-        case '!yes':
-          await handleYes(ctx);
-          break;
-        case '!cancel':
-          await handleCancel(ctx);
-          break;
-        case '!resume':
-          await handleResume(ctx);
-          break;
-        case '!abort':
-          await handleAbort(ctx);
-          break;
-        case '!grouptags':
-          await handleGroupTags(ctx);
-          break;
-        case '!help':
-          await handleHelp(ctx);
-          break;
+        const text = getBody(msg);
+        const parsed = parseCommand(text);
+        if (!parsed) continue;
+
+        const chatJid = (msg.key && msg.key.remoteJid) || ownerJid;
+        const reply = async (t) => {
+          await sock.sendMessage(chatJid, { text: t }, { quoted: msg });
+        };
+
+        const ctx = { sock, registry, db, config, msg, planStore, reply };
+
+        switch (parsed.command) {
+          case '!sync':
+            await handleSync(ctx);
+            break;
+          case '!broadcast':
+            await handleBroadcast(ctx);
+            break;
+          case '!yes':
+            await handleYes(ctx);
+            break;
+          case '!cancel':
+            await handleCancel(ctx);
+            break;
+          case '!resume':
+            await handleResume(ctx);
+            break;
+          case '!abort':
+            await handleAbort(ctx);
+            break;
+          case '!grouptags':
+            await handleGroupTags(ctx);
+            break;
+          case '!help':
+            await handleHelp(ctx);
+            break;
+        }
+      } catch (err) {
+        console.error('Handler error:', err);
       }
-    } catch (err) {
-      console.error('Handler error:', err);
     }
   });
 
-  await client.initialize();
   await ready;
 
-  await waitForWhatsAppReady(client, config);
-  await notifyInterrupted({ client, db, owner: config.owner_number });
-}
-
-async function waitForWhatsAppReady(client, config) {
-  const owner = config.owner_number;
-  await client.sendMessage(owner, 'Bot terhubung. Menunggu WhatsApp Web siap sepenuhnya...');
-
-  const maxAttempts = 12;
-  const delayMs = 5000;
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    try {
-      await client.getChats();
-      await client.sendMessage(owner, 'Bot siap! Silakan kirim perintah seperti !help atau !sync.');
-      console.log('WhatsApp Web ready.');
-      return;
-    } catch (err) {
-      console.log(`[warmup] attempt ${attempt}/${maxAttempts} failed: ${err.message}`);
-      if (attempt === maxAttempts) {
-        await client.sendMessage(owner, 'Bot terhubung tapi WhatsApp Web belum siap. Coba !sync dalam 30 detik.');
-        return;
-      }
-      await new Promise(r => setTimeout(r, delayMs));
-    }
-  }
+  await notifyInterrupted({ sock, db, owner: ownerJid });
 }
 
 main().catch(err => {

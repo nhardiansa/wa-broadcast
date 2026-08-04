@@ -11,19 +11,19 @@ const HELP_TEXT = [
   '!help — Tampilkan bantuan ini'
 ].join('\n');
 
-async function handleHelp({ msg }) {
-  await msg.reply(HELP_TEXT);
+async function handleHelp({ reply }) {
+  await reply(HELP_TEXT);
 }
 
-async function handleGroupTags({ registry, msg }) {
+async function handleGroupTags({ registry, reply }) {
   const tags = await registry.getAllTags();
   const keys = Object.keys(tags);
   if (!keys.length) {
-    await msg.reply('Belum ada tag. Jalankan !sync lalu isi kolom tag di Excel.');
+    await reply('Belum ada tag. Jalankan !sync lalu isi kolom tag di Excel.');
     return;
   }
   const lines = keys.map(k => `- ${k}: ${tags[k]} grup`).sort();
-  await msg.reply('Tag aktif:\n' + lines.join('\n'));
+  await reply('Tag aktif:\n' + lines.join('\n'));
 }
 
 module.exports = { handleHelp, handleGroupTags };

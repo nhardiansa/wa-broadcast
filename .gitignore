@@ -2,4 +2,6 @@ node_modules/
 config.json
 data/
 .wwebjs_auth/
+.wwebjs_cache/
+auth_info_baileys/
 credentials/

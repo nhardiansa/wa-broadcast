@@ -1,34 +1,37 @@
 const { downloadMedia, mediaType } = require('../media');
 const { runBroadcast } = require('../broadcast/engine');
 const { sendOne } = require('../broadcast/sender');
+const { getQuotedMsg, getBody } = require('../wa-utils');
 
-async function handleYes({ client, msg, planStore, db, config, sendFn }) {
-  if (!msg.hasQuotedMsg) {
-    await msg.reply('Reply pesan rencana broadcast dengan !yes.');
+async function handleYes({ sock, msg, planStore, db, config, reply, sendFn, downloadMediaFn }) {
+  const quoted = getQuotedMsg(msg);
+  if (!quoted) {
+    await reply('Reply pesan rencana broadcast dengan !yes.');
     return;
   }
-  const quoted = await msg.getQuotedMessage();
-  const plan = planStore.getByPlanMessageId(quoted.id._serialized);
+  const quotedId = quoted.key.id;
+  const plan = planStore.getByPlanMessageId(quotedId);
   if (!plan) {
-    await msg.reply('Tidak ada broadcast menunggu konfirmasi.');
+    await reply('Tidak ada broadcast menunggu konfirmasi.');
     return;
   }
   if (plan.status !== 'pending') {
-    await msg.reply('Rencana ini sudah tidak aktif.');
+    await reply('Rencana ini sudah tidak aktif.');
     return;
   }
   planStore.confirm(plan.id);
 
   const contentMsg = plan.contentMessage;
   const type = mediaType(contentMsg);
-  const text = type === 'text' ? contentMsg.body : (contentMsg.caption || contentMsg.body || '');
+  const text = getBody(contentMsg);
 
   let mediaInfo = null;
   if (type !== 'text') {
+    const dl = downloadMediaFn || ((m, s, dir, key) => downloadMedia(m, s, dir, key));
     try {
-      mediaInfo = await downloadMedia(contentMsg, config.media_dir, Date.now());
+      mediaInfo = await dl(contentMsg, sock, config.media_dir, Date.now());
     } catch (err) {
-      await msg.reply(`Gagal mengunduh media: ${err.message}. Broadcast dibatalkan.`);
+      await reply(`Gagal mengunduh media: ${err.message}. Broadcast dibatalkan.`);
       planStore.cancel(plan.id);
       planStore.remove(plan.id);
       return;
@@ -41,12 +44,12 @@ async function handleYes({ client, msg, planStore, db, config, sendFn }) {
      VALUES (?, 'in_progress', ?, ?, ?, ?, ?, ?, 0, 0, ?, ?)`
   ).run(
     plan.tag, type,
-    type === 'text' ? text : null,
+    type === 'text' ? text : (text || null),
     mediaInfo ? mediaInfo.filePath : null,
     mediaInfo ? mediaInfo.mimetype : null,
     mediaInfo ? mediaInfo.filename : null,
     plan.groups.length,
-    contentMsg.id._serialized,
+    contentMsg.key.id || null,
     now
   );
   const broadcastId = res.lastInsertRowid;
@@ -59,7 +62,7 @@ async function handleYes({ client, msg, planStore, db, config, sendFn }) {
 
   planStore.remove(plan.id);
 
-  const sender = sendFn || ((b, item) => sendOne(client, b, item));
+  const sender = sendFn || ((broadcast, item) => sendOne(sock, broadcast, item));
   try {
     await runBroadcast({
       db, broadcastId,
@@ -70,41 +73,41 @@ async function handleYes({ client, msg, planStore, db, config, sendFn }) {
         const line = info.ok
           ? `[${info.sent}/${info.total}] ${mark} ${info.group}`
           : `[${info.sent + info.failed}/${info.total}] ${mark} ${info.group} — ${info.error}`;
-        await msg.reply(line);
+        await reply(line);
       }
     });
     const b = db.prepare('SELECT * FROM broadcasts WHERE id = ?').get(broadcastId);
-    await msg.reply(`Selesai: ${b.sent} terkirim, ${b.failed} gagal.`);
+    await reply(`Selesai: ${b.sent} terkirim, ${b.failed} gagal.`);
   } catch (err) {
-    await msg.reply(`Broadcast error: ${err.message}`);
+    await reply(`Broadcast error: ${err.message}`);
   }
 }
 
-async function handleCancel({ msg, planStore }) {
-  if (!msg.hasQuotedMsg) {
-    await msg.reply('Reply pesan rencana dengan !cancel.');
+async function handleCancel({ msg, planStore, reply }) {
+  const quoted = getQuotedMsg(msg);
+  if (!quoted) {
+    await reply('Reply pesan rencana dengan !cancel.');
     return;
   }
-  const quoted = await msg.getQuotedMessage();
-  const plan = planStore.getByPlanMessageId(quoted.id._serialized);
+  const plan = planStore.getByPlanMessageId(quoted.key.id);
   if (plan) {
     planStore.cancel(plan.id);
     planStore.remove(plan.id);
-    await msg.reply('Dibatalkan.');
+    await reply('Dibatalkan.');
   } else {
-    await msg.reply('Tidak ada rencana yang bisa dibatalkan.');
+    await reply('Tidak ada rencana yang bisa dibatalkan.');
   }
 }
 
-async function handleResume({ client, msg, db, config, sendFn }) {
+async function handleResume({ sock, msg, db, config, reply, sendFn }) {
   const list = db.prepare('SELECT * FROM broadcasts WHERE status = ?').all('in_progress');
   if (!list.length) {
-    await msg.reply('Tidak ada broadcast tertunda.');
+    await reply('Tidak ada broadcast tertunda.');
     return;
   }
   const b = list[list.length - 1];
-  await msg.reply(`Melanjutkan broadcast tag "${b.tag}" (${b.sent}/${b.total})...`);
-  const sender = sendFn || ((bb, item) => sendOne(client, bb, item));
+  await reply(`Melanjutkan broadcast tag "${b.tag}" (${b.sent}/${b.total})...`);
+  const sender = sendFn || ((broadcast, item) => sendOne(sock, broadcast, item));
   try {
     await runBroadcast({
       db, broadcastId: b.id,
@@ -115,26 +118,26 @@ async function handleResume({ client, msg, db, config, sendFn }) {
         const line = info.ok
           ? `[${info.sent}/${info.total}] ${mark} ${info.group}`
           : `[${info.sent + info.failed}/${info.total}] ${mark} ${info.group} — ${info.error}`;
-        await msg.reply(line);
+        await reply(line);
       }
     });
     const bb = db.prepare('SELECT * FROM broadcasts WHERE id = ?').get(b.id);
-    await msg.reply(`Selesai: ${bb.sent} terkirim, ${bb.failed} gagal.`);
+    await reply(`Selesai: ${bb.sent} terkirim, ${bb.failed} gagal.`);
   } catch (err) {
-    await msg.reply(`Broadcast error: ${err.message}`);
+    await reply(`Broadcast error: ${err.message}`);
   }
 }
 
-async function handleAbort({ msg, db }) {
+async function handleAbort({ msg, db, reply }) {
   const list = db.prepare('SELECT * FROM broadcasts WHERE status = ?').all('in_progress');
   if (!list.length) {
-    await msg.reply('Tidak ada broadcast tertunda.');
+    await reply('Tidak ada broadcast tertunda.');
     return;
   }
   const b = list[list.length - 1];
   db.prepare("UPDATE broadcast_items SET status = 'skipped' WHERE broadcast_id = ? AND status = 'pending'").run(b.id);
   db.prepare("UPDATE broadcasts SET status = 'aborted', completed_at = ? WHERE id = ?").run(new Date().toISOString(), b.id);
-  await msg.reply(`Broadcast tag "${b.tag}" dibatalkan. ${b.sent} sudah terkirim.`);
+  await reply(`Broadcast tag "${b.tag}" dibatalkan. ${b.sent} sudah terkirim.`);
 }
 
 module.exports = { handleYes, handleCancel, handleResume, handleAbort };

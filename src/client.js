@@ -1,53 +1,49 @@
-const { Client, LocalAuth } = require('whatsapp-web.js');
-const qrcode = require('qrcode-terminal');
-const fs = require('fs');
+const {
+  makeWASocket,
+  useMultiFileAuthState,
+  DisconnectReason,
+  fetchLatestBaileysVersion
+} = require('@whiskeysockets/baileys');
+const { Boom } = require('@hapi/boom');
 
-const CHROME_PATHS = [
-  'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
-  'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
-  process.env.LOCALAPPDATA && `${process.env.LOCALAPPDATA}\\Google\\Chrome\\Application\\chrome.exe`,
-  '/usr/bin/google-chrome',
-  '/usr/bin/chromium',
-  '/usr/bin/chromium-browser',
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
-].filter(Boolean);
+async function createClient() {
+  const { state, saveCreds } = await useMultiFileAuthState('auth_info_baileys');
+  const { version, isLatest } = await fetchLatestBaileysVersion();
+  console.log(`Baileys version: ${version}${isLatest ? '' : ' (not latest)'}`);
 
-function findChrome() {
-  for (const p of CHROME_PATHS) {
-    if (fs.existsSync(p)) return p;
-  }
-  return null;
-}
-
-function createClient() {
-  const executablePath = findChrome();
-  const client = new Client({
-    authStrategy: new LocalAuth(),
-    puppeteer: executablePath ? { executablePath, args: ['--no-sandbox', '--disable-setuid-sandbox'] } : undefined,
-    bypassCSP: true
+  const sock = makeWASocket({
+    version,
+    auth: state,
+    printQRInTerminal: true,
+    markOnlineOnConnect: true
   });
+
+  sock.ev.on('creds.update', saveCreds);
 
   let readyResolve;
   const ready = new Promise(resolve => { readyResolve = resolve; });
 
-  client.on('qr', (qr) => {
-    qrcode.generate(qr, { small: true });
+  sock.ev.on('connection.update', (update) => {
+    const { connection, lastDisconnect } = update;
+    if (connection === 'open') {
+      console.log('Client is ready.');
+      readyResolve();
+    } else if (connection === 'close') {
+      const shouldReconnect = (lastDisconnect && lastDisconnect.error)
+        ? (lastDisconnect.error instanceof Boom ? lastDisconnect.error.output.statusCode : '') !== DisconnectReason.loggedOut
+        : true;
+      if (shouldReconnect) {
+        console.log('Disconnected, reconnecting...');
+        setTimeout(() => {
+          process.exit(0);
+        }, 1000);
+      } else {
+        console.log('Logged out. Scan QR again.');
+      }
+    }
   });
 
-  client.on('ready', () => {
-    console.log('Client is ready.');
-    readyResolve();
-  });
-
-  client.on('auth_failure', (msg) => {
-    console.error('Auth failure:', msg);
-  });
-
-  client.on('disconnected', (reason) => {
-    console.warn('Disconnected:', reason);
-  });
-
-  return { client, ready };
+  return { sock, ready };
 }
 
 module.exports = { createClient };

@@ -27,8 +27,8 @@ test('findInterruptedBroadcasts returns in_progress rows', () => {
 test('notifyInterrupted sends a message per interrupted broadcast', async () => {
   const { db } = setupDb();
   const sent = [];
-  const fakeClient = { async sendMessage(to, text) { sent.push({ to, text }); } };
-  await notifyInterrupted({ client: fakeClient, db, owner: 'me@c.us' });
+  const fakeSock = { async sendMessage(to, content) { sent.push({ to, text: content.text }); } };
+  await notifyInterrupted({ sock: fakeSock, db, owner: 'me@c.us' });
   assert.strictEqual(sent.length, 1);
   assert.strictEqual(sent[0].to, 'me@c.us');
   assert.match(sent[0].text, /ai/);
@@ -41,8 +41,8 @@ test('notifyInterrupted sends nothing when no interrupted broadcasts', async () 
   const { db } = setupDb();
   db.prepare("UPDATE broadcasts SET status='completed' WHERE 1=1").run();
   const sent = [];
-  const fakeClient = { async sendMessage() { sent.push(true); } };
-  await notifyInterrupted({ client: fakeClient, db, owner: 'me@c.us' });
+  const fakeSock = { async sendMessage() { sent.push(true); } };
+  await notifyInterrupted({ sock: fakeSock, db, owner: 'me@c.us' });
   assert.strictEqual(sent.length, 0);
   db.close();
   resetDb();

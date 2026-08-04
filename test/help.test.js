@@ -2,15 +2,16 @@ const test = require('node:test');
 const assert = require('node:assert');
 const { handleHelp, handleGroupTags } = require('../src/commands/help');
 
-function fakeMsg() {
+function ctxFor(registry) {
   const replies = [];
-  return { replies, async reply(text) { replies.push(text); return { id: { _serialized: 'r' } }; } };
+  const reply = async (t) => { replies.push(t); };
+  return { registry, reply, replies };
 }
 
 test('handleHelp replies with all commands', async () => {
-  const msg = fakeMsg();
-  await handleHelp({ msg });
-  const t = msg.replies[0];
+  const ctx = ctxFor({});
+  await handleHelp(ctx);
+  const t = ctx.replies[0];
   for (const cmd of ['!sync', '!broadcast', '!yes', '!cancel', '!resume', '!abort', '!grouptags', '!help']) {
     assert.ok(t.includes(cmd), `missing ${cmd}`);
   }
@@ -18,9 +19,9 @@ test('handleHelp replies with all commands', async () => {
 
 test('handleGroupTags replies with tag counts', async () => {
   const registry = { async getAllTags() { return { ai: 3, webinar: 1 }; } };
-  const msg = fakeMsg();
-  await handleGroupTags({ registry, msg });
-  const t = msg.replies[0];
+  const ctx = ctxFor(registry);
+  await handleGroupTags(ctx);
+  const t = ctx.replies[0];
   assert.ok(t.includes('ai'));
   assert.ok(t.includes('3'));
   assert.ok(t.includes('webinar'));
@@ -28,7 +29,7 @@ test('handleGroupTags replies with tag counts', async () => {
 
 test('handleGroupTags reports when no tags yet', async () => {
   const registry = { async getAllTags() { return {}; } };
-  const msg = fakeMsg();
-  await handleGroupTags({ registry, msg });
-  assert.ok(msg.replies[0].toLowerCase().includes('belum ada') || msg.replies[0].includes('kosong'));
+  const ctx = ctxFor(registry);
+  await handleGroupTags(ctx);
+  assert.ok(ctx.replies[0].includes('Belum ada tag'));
 });

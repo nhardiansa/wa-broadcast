@@ -1,32 +1,34 @@
 const { sleep } = require('../broadcast/engine');
 
-async function handleSync({ client, registry, msg }) {
-  let chats;
+async function handleSync({ sock, registry, msg, reply }) {
+  let groupsMeta;
   for (let attempt = 1; attempt <= 3; attempt++) {
     try {
-      chats = await client.getChats();
+      groupsMeta = await sock.groupFetchAllParticipating();
       break;
     } catch (err) {
       if (attempt === 3) {
-        await msg.reply(`Gagal mengambil daftar chat: ${err.message}. Coba lagi dalam beberapa detik.`);
+        await reply(`Gagal mengambil daftar grup: ${err.message}. Coba lagi.`);
         return;
       }
-      await sleep(5000);
+      await sleep(3000);
     }
   }
 
-  const groups = chats
-    .filter(c => c.isGroup)
-    .map(c => ({ id: c.id._serialized, name: c.name, memberCount: c.participantCount }));
+  const groups = Object.entries(groupsMeta || {}).map(([jid, meta]) => ({
+    id: jid,
+    name: meta.subject || jid,
+    memberCount: (meta.participants && meta.participants.length) || 0
+  }));
 
   for (let attempt = 1; attempt <= 3; attempt++) {
     try {
       const r = await registry.syncGroups(groups);
-      await msg.reply(`Sync selesai: +${r.added} grup baru, ${r.updated} di-update, ${r.inactive} jadi inactive. Total ${groups.length} grup.`);
+      await reply(`Sync selesai: +${r.added} grup baru, ${r.updated} di-update, ${r.inactive} jadi inactive. Total ${groups.length} grup.`);
       return;
     } catch (err) {
       if (attempt === 3) {
-        await msg.reply(`Gagal sync ke Excel: ${err.message}. Pastikan file groups.xlsx tidak terbuka di Excel.`);
+        await reply(`Gagal sync ke Excel: ${err.message}. Pastikan file groups.xlsx tidak terbuka di Excel.`);
         return;
       }
       await sleep(2000);

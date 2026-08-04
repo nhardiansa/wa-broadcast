@@ -1,12 +1,11 @@
 # WA Broadcast Bot
 
-Bot WhatsApp untuk mengirim broadcast pesan ke grup secara otomatis berdasarkan tag. Berjalan di komputer Anda menggunakan akun WhatsApp Anda sendiri via WhatsApp Web.
+Bot WhatsApp untuk mengirim broadcast pesan ke grup secara otomatis berdasarkan tag. Berjalan di komputer Anda menggunakan akun WhatsApp Anda sendiri, via protokol WhatsApp Multi-Device (Baileys) — **tanpa browser/Chrome**.
 
 ## Prasyarat
 
 - Node.js versi 18 atau lebih baru
 - WhatsApp aktif di ponsel Anda (untuk scan QR pertama kali)
-- Google Chrome terinstall (dibutuhkan oleh whatsapp-web.js / Puppeteer)
 - Windows / macOS / Linux
 
 ## Setup Awal
@@ -27,14 +26,14 @@ Bot WhatsApp untuk mengirim broadcast pesan ke grup secara otomatis berdasarkan 
    ```
    npm start
    ```
-5. QR code akan muncul di terminal. Buka WhatsApp di ponsel → Menu → Perangkat Tertaut → Tautkan perangkat → scan QR.
+5. QR code akan muncul di terminal. Buka WhatsApp di ponsel → Menu → Perangkat Tertaut → Tautkan perangkat → scan QR. Session tersimpan di folder `auth_info_baileys/`.
 6. Setelah "Client is ready." muncul, kirim `!sync` dari WhatsApp Anda (ke akun sendiri / chat apa pun). Bot akan membuat file `data/groups.xlsx` berisi semua grup Anda.
 
 ## Menjalankan Bot
 
 - Start: `npm start`
 - Stop aman: tekan `Ctrl+C`. Jika sedang broadcast, gunakan `!abort` setelah restart agar tidak melanjutkan, atau biarkan `!resume` untuk melanjutkan.
-- Session tersimpan di `.wwebjs_auth/` — Anda tidak perlu scan QR ulang kecuali session kedaluwarsa.
+- Session tersimpan di `auth_info_baileys/` — Anda tidak perlu scan QR ulang kecuali session kedaluwarsa.
 
 ## Pola 2 Akun (Pribadi + Broadcast)
 
@@ -128,7 +127,7 @@ wa-broadcast/
 ├── src/              kode bot
 ├── test/             unit test (jalankan dengan npm test)
 ├── data/             runtime: groups.xlsx, broadcast.db, media/ (tidak di-commit)
-├── .wwebjs_auth/     session WhatsApp (tidak di-commit)
+├── auth_info_baileys/  session WhatsApp (tidak di-commit)
 ├── config.json       config Anda (tidak di-commit)
 ├── config.example.json  template config
 └── package.json
@@ -139,7 +138,7 @@ wa-broadcast/
 - **QR tidak muncul**: pastikan terminal mendukung ANSI. Coba terminal lain (Windows Terminal / cmd / PowerShell).
 - **`!sync` gagal: file terkunci**: tutup `data/groups.xlsx` di Excel lalu jalankan `!sync` lagi.
 - **Beberapa grup gagal menerima**: Anda mungkin sudah keluar dari grup, atau grup sudah dihapus. Tercatat sebagai `failed` dalam ringkasan.
-- **Session kedaluwarsa / diminta scan QR lagi**: normal jika WhatsApp memutus perangkat tertaut. Scan ulang QR.
+- **Session kedaluwarsa / diminta scan QR lagi**: normal jika WhatsApp memutus perangkat tertaut. Hapus folder `auth_info_baileys/` lalu scan ulang QR.
 - **Bot tidak merespons perintah**: pastikan `owner_number` di `config.json` benar (format `628xxx@c.us`) dan perintah dikirim dari nomor tersebut.
 
 ## Migrasi Excel -> Google Sheets (TODO)
