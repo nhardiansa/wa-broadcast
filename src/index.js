@@ -1,10 +1,11 @@
 const path = require('path');
 const { loadConfig } = require('./config');
-const { createClient } = require('./client');
+const { createClient, AUTH_DIR } = require('./client');
 const { createRegistry } = require('./registry');
 const { getDb } = require('./db');
 const { isOwner } = require('./auth');
 const { getBody, getSenderNumber } = require('./wa-utils');
+const { loadLidMap } = require('./lidmap');
 const { parseCommand } = require('./commands/parser');
 const { PlanStore } = require('./commands/plans');
 const { handleSync } = require('./commands/sync');
@@ -17,6 +18,7 @@ const configPath = path.join(__dirname, '..', 'config.json');
 const config = loadConfig(configPath);
 const registry = createRegistry(config);
 const db = getDb(path.join(__dirname, '..', config.db_path));
+const lidMap = loadLidMap(path.join(__dirname, '..', AUTH_DIR));
 
 async function connect() {
   const planStore = new PlanStore();
@@ -27,7 +29,7 @@ async function connect() {
     for (const msg of messages) {
       try {
         const fromMe = !!(msg.key && msg.key.fromMe);
-        const senderNumber = getSenderNumber(msg);
+        const senderNumber = getSenderNumber(msg, lidMap);
         let isOwnerMsg = fromMe;
         if (!isOwnerMsg) {
           isOwnerMsg = isOwner(msg, ownerJid, senderNumber);

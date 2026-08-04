@@ -6,8 +6,10 @@ const {
 const { Boom } = require('@hapi/boom');
 const qrcode = require('qrcode-terminal');
 
+const AUTH_DIR = 'auth_info_baileys';
+
 async function createClient() {
-  const { state, saveCreds } = await useMultiFileAuthState('auth_info_baileys');
+  const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
 
   const sock = makeWASocket({
     auth: state,
@@ -34,4 +36,4 @@ async function createClient() {
   return { sock, ready, DisconnectReason, Boom };
 }
 
-module.exports = { createClient };
+module.exports = { createClient, AUTH_DIR };

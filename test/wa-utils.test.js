@@ -33,8 +33,13 @@ test('getSenderNumber uses participant in group', () => {
   assert.strictEqual(getSenderNumber({ key: { remoteJid: 'grp@g.us', participant: '6281@c.us' } }), '6281');
 });
 
-test('getSenderNumber returns null for lid', () => {
-  assert.strictEqual(getSenderNumber({ key: { remoteJid: 'x@lid' } }), null);
+test('getSenderNumber resolves lid via lidMap', () => {
+  const lidMap = { '100000000000001': '6280000000001' };
+  assert.strictEqual(getSenderNumber({ key: { remoteJid: '100000000000001@lid' } }, lidMap), '6280000000001');
+});
+
+test('getSenderNumber returns null for unresolvable lid', () => {
+  assert.strictEqual(getSenderNumber({ key: { remoteJid: 'x@lid' } }, {}), null);
 });
 
 test('isGroup true for group jid', () => {

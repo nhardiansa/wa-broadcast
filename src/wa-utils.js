@@ -20,10 +20,16 @@ function getType(msg) {
   return 'text';
 }
 
-function getSenderNumber(msg) {
+function getSenderNumber(msg, lidMap) {
   const jid = (msg.key && (msg.key.participant || msg.key.remoteJid)) || '';
-  if (jid.endsWith('@lid')) return null;
-  return jid.split('@')[0];
+  if (!jid) return null;
+  const userPart = jid.split('@')[0];
+  const number = userPart.split(':')[0];
+  if (jid.endsWith('@lid')) {
+    const resolved = lidMap && lidMap[number];
+    return resolved || null;
+  }
+  return number || null;
 }
 
 function isGroup(msg) {

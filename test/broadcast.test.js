@@ -18,11 +18,11 @@ function makeReplyMsg(body, opts = {}) {
   };
 }
 
-function ctxFor(msg, registry, planStore) {
+function ctxFor(msg, registry, planStore, config) {
   let seq = 0;
   const replies = [];
   const reply = async (t) => { replies.push(t); return { key: { id: 'reply_' + (++seq) } }; };
-  return { sock: {}, registry, msg, planStore, reply, replies };
+  return { sock: {}, registry, msg, planStore, reply, replies, config };
 }
 
 test('handleBroadcast requires reply context', async () => {
@@ -55,7 +55,7 @@ test('handleBroadcast creates plan and replies numbered list', async () => {
   const msg = makeReplyMsg('!broadcast !ai', {
     quoted: { id: 'q1', message: { conversation: 'konten' } }
   });
-  const ctx = ctxFor(msg, registry, planStore);
+  const ctx = ctxFor(msg, registry, planStore, { delay_min_sec: 10, delay_max_sec: 30 });
   await handleBroadcast(ctx);
   assert.strictEqual(planStore._plans.size, 1);
   const plan = [...planStore._plans.values()][0];
@@ -63,6 +63,9 @@ test('handleBroadcast creates plan and replies numbered list', async () => {
   assert.strictEqual(plan.groups.length, 2);
   assert.ok(ctx.replies[0].includes('1. Grup 1'));
   assert.ok(ctx.replies[0].includes('2. Grup 2'));
+  assert.ok(ctx.replies[0].includes('Delay antar grup: 10-30 dtk acak'));
+  assert.ok(ctx.replies[0].includes('Estimasi selesai'));
+  assert.ok(ctx.replies[0].includes('pukul'));
   assert.strictEqual(plan.planMessageId, 'reply_1');
 });
 
