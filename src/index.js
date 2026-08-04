@@ -13,18 +13,17 @@ const { handleYes, handleCancel, handleResume, handleAbort } = require('./comman
 const { handleHelp, handleGroupTags } = require('./commands/help');
 const { notifyInterrupted } = require('./broadcast/resume');
 
-async function main() {
-  const configPath = path.join(__dirname, '..', 'config.json');
-  const config = loadConfig(configPath);
+const configPath = path.join(__dirname, '..', 'config.json');
+const config = loadConfig(configPath);
+const registry = createRegistry(config);
+const db = getDb(path.join(__dirname, '..', config.db_path));
 
-  const { sock, ready } = await createClient();
-  const registry = createRegistry(config);
-  const db = getDb(path.join(__dirname, '..', config.db_path));
+async function connect() {
   const planStore = new PlanStore();
-
+  const { sock, ready, DisconnectReason, Boom } = await createClient();
   const ownerJid = config.owner_number;
 
-  sock.ev.on('messages.upsert', async ({ messages, type }) => {
+  sock.ev.on('messages.upsert', async ({ messages }) => {
     for (const msg of messages) {
       try {
         const fromMe = !!(msg.key && msg.key.fromMe);
@@ -78,12 +77,27 @@ async function main() {
     }
   });
 
-  await ready;
+  sock.ev.on('connection.update', (update) => {
+    const { connection, lastDisconnect } = update;
+    if (connection === 'close') {
+      const statusCode = (lastDisconnect && lastDisconnect.error instanceof Boom)
+        ? lastDisconnect.error.output.statusCode
+        : undefined;
+      const shouldReconnect = statusCode !== DisconnectReason.loggedOut;
+      if (shouldReconnect) {
+        console.log('Disconnected, reconnecting in 3s...');
+        setTimeout(connect, 3000);
+      } else {
+        console.log('Logged out. Hapus folder auth_info_baileys/ lalu jalankan ulang untuk QR baru.');
+      }
+    }
+  });
 
+  await ready;
   await notifyInterrupted({ sock, db, owner: ownerJid });
 }
 
-main().catch(err => {
+connect().catch(err => {
   console.error('Fatal:', err);
   process.exit(1);
 });
