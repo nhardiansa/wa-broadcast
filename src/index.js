@@ -24,7 +24,6 @@ async function main() {
   client.on('message', async (msg) => {
     try {
       const owner = await isOwner(msg, config.owner_number);
-      console.log(`[DEBUG] from=${msg.from} author=${msg.author} fromMe=${msg.fromMe} body="${msg.body}" isOwner=${owner}`);
       if (!owner) return;
       const parsed = parseCommand(msg.body);
       if (!parsed) return;
@@ -65,7 +64,31 @@ async function main() {
   await client.initialize();
   await ready;
 
+  await waitForWhatsAppReady(client, config);
   await notifyInterrupted({ client, db, owner: config.owner_number });
+}
+
+async function waitForWhatsAppReady(client, config) {
+  const owner = config.owner_number;
+  await client.sendMessage(owner, 'Bot terhubung. Menunggu WhatsApp Web siap sepenuhnya...');
+
+  const maxAttempts = 12;
+  const delayMs = 5000;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      await client.getChats();
+      await client.sendMessage(owner, 'Bot siap! Silakan kirim perintah seperti !help atau !sync.');
+      console.log('WhatsApp Web ready.');
+      return;
+    } catch (err) {
+      console.log(`[warmup] attempt ${attempt}/${maxAttempts} failed: ${err.message}`);
+      if (attempt === maxAttempts) {
+        await client.sendMessage(owner, 'Bot terhubung tapi WhatsApp Web belum siap. Coba !sync dalam 30 detik.');
+        return;
+      }
+      await new Promise(r => setTimeout(r, delayMs));
+    }
+  }
 }
 
 main().catch(err => {
