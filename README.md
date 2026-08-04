@@ -36,9 +36,27 @@ Bot WhatsApp untuk mengirim broadcast pesan ke grup secara otomatis berdasarkan 
 - Stop aman: tekan `Ctrl+C`. Jika sedang broadcast, gunakan `!abort` setelah restart agar tidak melanjutkan, atau biarkan `!resume` untuk melanjutkan.
 - Session tersimpan di `.wwebjs_auth/` — Anda tidak perlu scan QR ulang kecuali session kedaluwarsa.
 
+## Pola 2 Akun (Pribadi + Broadcast)
+
+Bot cocok untuk pemakaian 2 nomor WhatsApp:
+
+- **Akun Broadcast** = nomor yang ditautkan ke bot (tempat Anda scan QR). Semua broadcast keluar dari akun ini.
+- **Akun Pribadi** = nomor Anda sehari-hari. Diisi sebagai `owner_number` di `config.json`. Dari akun ini Anda bisa memicu perintah dengan cara chat ke nomor Akun Broadcast.
+
+Setup:
+1. Scan QR dengan **Akun Broadcast** (WA #2) — bot berjalan di akun ini.
+2. Isi `owner_number` di `config.json` dengan nomor **Akun Pribadi** (WA #1), format `628xxx@c.us`.
+3. Dari WA #1, buka chat dengan nomor WA #2, lalu kirim perintah (`!help`, `!sync`, `!broadcast !tag`, dst) di chat itu. Bot membalas di chat yang sama.
+
+Cara trigger (salah satu, keduanya didukung):
+- Dari **WA #1**: chat ke WA #2, kirim perintah. Bot balas ke chat WA #1↔WA #2.
+- Dari **WA #2** (self-chat "Pesan ke diri sendiri"): kirim perintah. Bot balas di self-chat WA #2.
+
+Catatan: WhatsApp versi baru menyamarkan chat antar-akun dan self-chat dengan Linked ID (`@lid`), bukan nomor `@c.us`. Bot sudah menangani ini — `isOwner` resolve `@lid` ke nomor asli via contact lookup.
+
 ## Berinteraksi dengan Bot
 
-Hanya nomor `owner_number` di config yang bisa memberi perintah. Pesan perintah dari nomor lain diabaikan.
+Hanya nomor `owner_number` di config (atau Akun Broadcast sendiri via self-chat) yang bisa memberi perintah. Pesan perintah dari nomor lain diabaikan.
 
 ### Daftar Perintah
 
