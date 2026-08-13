@@ -35,3 +35,7 @@ test('parseTagArg returns null when no leading bang', () => {
   assert.strictEqual(parseTagArg(''), null);
   assert.strictEqual(parseTagArg(null), null);
 });
+
+test('parseCommand recognizes !migrate', () => {
+  assert.deepStrictEqual(parseCommand('!migrate'), { command: '!migrate', args: '' });
+});

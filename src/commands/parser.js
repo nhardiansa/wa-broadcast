@@ -1,4 +1,4 @@
-const COMMANDS = ['!broadcast', '!cancel', '!abort', '!resume', '!sync', '!yes', '!grouptags', '!help'];
+const COMMANDS = ['!broadcast', '!cancel', '!abort', '!resume', '!sync', '!yes', '!grouptags', '!migrate', '!help'];
 
 function parseCommand(text) {
   if (typeof text !== 'string') return null;

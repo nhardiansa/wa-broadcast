@@ -9,6 +9,7 @@ const { loadLidMap } = require('./lidmap');
 const { parseCommand } = require('./commands/parser');
 const { PlanStore } = require('./commands/plans');
 const { handleSync } = require('./commands/sync');
+const { handleMigrate } = require('./commands/migrate');
 const { handleBroadcast } = require('./commands/broadcast');
 const { handleYes, handleCancel, handleResume, handleAbort } = require('./commands/confirm');
 const { handleHelp, handleGroupTags } = require('./commands/help');
@@ -68,6 +69,9 @@ async function connect() {
             break;
           case '!grouptags':
             await handleGroupTags(ctx);
+            break;
+          case '!migrate':
+            await handleMigrate(ctx);
             break;
           case '!help':
             await handleHelp(ctx);
