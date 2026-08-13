@@ -9,7 +9,7 @@ function fakeSock(groupsMap) {
 function fakeCtx(overrides = {}) {
   const replies = [];
   const reply = async (text) => { replies.push(text); };
-  return { sock: fakeSock(overrides.groups || {}), registry: overrides.registry, msg: {}, reply, replies };
+  return { sock: fakeSock(overrides.groups || {}), registry: overrides.registry, msg: {}, reply, replies, config: overrides.config || { registry_backend: 'excel' } };
 }
 
 test('handleSync replies with summary on success', async () => {

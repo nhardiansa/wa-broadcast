@@ -1,5 +1,6 @@
 const { parseTagArg } = require('./parser');
 const { getBody, getQuotedMsg } = require('../wa-utils');
+const { backendLabel } = require('../registry');
 
 function formatDur(sec) {
   if (sec < 60) return `${sec} dtk`;
@@ -39,7 +40,7 @@ async function handleBroadcast({ sock, registry, msg, planStore, reply, config }
   }
   const groups = await registry.getGroupsByTag(tag);
   if (!groups.length) {
-    await reply(`Tidak ada grup aktif ber-tag "${tag}". Jalankan !sync atau cek tag di Excel.`);
+    await reply(`Tidak ada grup aktif ber-tag "${tag}". Jalankan !sync atau cek tag di ${backendLabel(config)}.`);
     return;
   }
   const plan = planStore.create({

@@ -22,7 +22,7 @@ function ctxFor(msg, registry, planStore, config) {
   let seq = 0;
   const replies = [];
   const reply = async (t) => { replies.push(t); return { key: { id: 'reply_' + (++seq) } }; };
-  return { sock: {}, registry, msg, planStore, reply, replies, config };
+  return { sock: {}, registry, msg, planStore, reply, replies, config: config || { registry_backend: 'excel' } };
 }
 
 test('handleBroadcast requires reply context', async () => {

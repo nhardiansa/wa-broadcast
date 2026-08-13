@@ -5,7 +5,7 @@ const { handleHelp, handleGroupTags } = require('../src/commands/help');
 function ctxFor(registry) {
   const replies = [];
   const reply = async (t) => { replies.push(t); };
-  return { registry, reply, replies };
+  return { registry, reply, replies, config: { registry_backend: 'excel' } };
 }
 
 test('handleHelp replies with all commands', async () => {
