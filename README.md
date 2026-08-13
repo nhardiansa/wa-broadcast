@@ -126,7 +126,7 @@ Jika bot berhenti (crash / Ctrl+C / mati listrik) di tengah broadcast:
 wa-broadcast/
 ├── src/              kode bot
 ├── test/             unit test (jalankan dengan npm test)
-├── data/             runtime: groups.xlsx, broadcast.db, media/ (tidak di-commit)
+├── data/             runtime: groups.xlsx, groups-cache.json, broadcast.db, media/ (tidak di-commit)
 ├── auth_info_baileys/  session WhatsApp (tidak di-commit)
 ├── config.json       config Anda (tidak di-commit)
 ├── config.example.json  template config
@@ -141,6 +141,73 @@ wa-broadcast/
 - **Session kedaluwarsa / diminta scan QR lagi**: normal jika WhatsApp memutus perangkat tertaut. Hapus folder `auth_info_baileys/` lalu scan ulang QR.
 - **Bot tidak merespons perintah**: pastikan `owner_number` di `config.json` benar (format `628xxx@c.us`) dan perintah dikirim dari nomor tersebut.
 
-## Migrasi Excel -> Google Sheets (TODO)
+## Migrasi Excel -> Google Sheets (backend "sheets")
 
-Belum diimplementasikan. Saat dibutuhkan, bot akan mendukung backend Google Sheets tanpa mengubah perintah (lihat `docs/superpowers/specs/2026-08-04-wa-broadcast-design.md` bagian 19).
+Grup data bisa disimpan di **Google Sheets** (cloud) sehingga bisa diedit dari HP/mana pun. Bot memakai Apps Script Web App sebagai perantara — tanpa akun Cloud, tanpa dependensi tambahan.
+
+Jika cukup pakai file lokal di satu komputer, biarkan `registry_backend` tetap `"excel"`. Bagian ini hanya untuk yang ingin beralih ke cloud.
+
+### Kapan pakai backend sheets
+
+- Ingin edit kolom `tag` dari HP / mana pun.
+- Data grup tidak terikat satu komputer.
+
+Jika cukup lokal, tetap pakai `"excel"`.
+
+### Setup Google Sheets + Apps Script
+
+1. Buka https://sheets.google.com → buat spreadsheet baru, beri nama.
+2. Di spreadsheet → **Extensions → Apps Script**. Hapus isi `Code.gs`.
+3. Buka file `src/registry/sheets-appsscript.gs` dari repo ini, salin seluruh isinya, paste ke editor Apps Script. **Save** (ikon disket).
+4. **Extensions → Apps Script** → klik **Project Settings** (ikon gear) → **Script properties** → **Add property**:
+   - Name: `SECRET`
+   - Value: string acak ≥ 32 karakter. Buat dengan: `node -e "console.log(require('crypto').randomBytes(24).toString('hex'))"`
+   - Simpan. Catat value-nya (dipakai di config).
+5. Klik **Deploy → New deployment → setting gear → Web app**:
+   - Description: `wa-broadcast-sync`
+   - Execute as: **Me**
+   - Who has access: **Anyone**
+   - Klik **Deploy**. Salin URL Web App (`https://script.google.com/macros/s/.../exec`).
+
+### Isi `config.json`
+
+```json
+{
+  "registry_backend": "sheets",
+  "sheets_webapp_url": "https://script.google.com/macros/s/.../exec",
+  "sheets_secret": "<secret-dari-langkah-4>",
+  "groups_cache_file": "data/groups-cache.json",
+  "groups_file": "data/groups.xlsx"
+}
+```
+
+- `groups_file` **opsional**: bila diisi, setiap `!sync` juga menulis backup read-only ke file Excel itu (overwrite datar). Kosongkan bila tidak perlu backup xlsx.
+- Field `"registry_backend": "excel"` dan `"groups_file"` lama tetap berlaku jika ingin kembali ke mode lokal.
+
+### (Opsional) Memigrasi tag dari Excel lama
+
+Jika `data/groups.xlsx` sudah berisi tag, jalankan sekali:
+
+```
+!migrate
+```
+
+Bot membaca file itu dan menulis grup + tag lama ke Google Sheets. Lalu `!sync` untuk menarik roster WA terbaru.
+
+### Alur harian (setelah setup)
+
+1. Edit kolom `tag` langsung di Google Sheets (browser/HP).
+2. Kirim `!sync` → bot merges roster WA ke Sheets (nama/status/count terbaru, tag Anda utuh) dan refresh cache lokal.
+3. Kirim `!broadcast !<tag>` → bot baca cache lokal (bisa jalan tanpa internet) → rencana → `!yes`.
+
+`data/groups.xlsx` (jika diset) hanyalah backup read-only — **jangan edit di sana**, akan tertimpa tiap `!sync`. Edit tag di Google Sheets.
+
+### Troubleshooting sheets
+
+- **"Gagal sync ke Google Sheets: unauthorized"** — secret di `config.json` tidak cocok dengan Script Property `SECRET`. Cek kembali langkah 4 & 5.
+- **URL salah / sendok offline** — periksa `sheets_webapp_url`, koneksi internet, dan coba lagi.
+- **Perubahan `.gs` tidak berpengaruh** — Apps Script butuh **redeploy**: Deploy → **Manage deployments** → klik ikon edit (pensil) pada deployment → **Version: New version** → Deploy. Bukan sekadar Save.
+- **URL berubah saat redeploy** — gunakan **Manage deployments → edit deployment yang ada** (dengan memilih "New version") agar URL Web App tetap sama.
+- **Quota Apps Script** — cukup untuk pemakaian personal (~20.000 eksekusi/hari).
+
+**Jika Anda mengubah `src/registry/sheets-appsscript.gs`:** redeploy Apps Script (lihat troubleshooting di atas) **dan** perbarui bagian README ini bila langkah setup berubah.
