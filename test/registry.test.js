@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { ExcelRegistry } = require('../src/registry/excel');
-const { createRegistry } = require('../src/registry');
+const { createRegistry, backendLabel } = require('../src/registry');
 
 function tmpFile() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'reg-'));
@@ -226,4 +226,32 @@ test('SheetsRegistry.getGroupsByTag returns [] when cache missing', async () => 
   const reg = makeRegistry({ cacheFile: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'sheet-')), 'nope.json') });
   const res = await reg.getGroupsByTag('ai');
   assert.deepStrictEqual(res, []);
+});
+
+test('createRegistry returns SheetsRegistry for sheets backend', () => {
+  const reg = createRegistry({
+    registry_backend: 'sheets',
+    sheets_webapp_url: 'u', sheets_secret: 's'.repeat(20), groups_cache_file: 'c.json'
+  });
+  assert.ok(reg instanceof SheetsRegistry);
+});
+
+test('createRegistry passes backupFile from groups_file', () => {
+  const reg = createRegistry({
+    registry_backend: 'sheets',
+    sheets_webapp_url: 'u', sheets_secret: 's'.repeat(20), groups_cache_file: 'c.json', groups_file: 'data/groups.xlsx'
+  });
+  assert.strictEqual(reg.backupFile, 'data/groups.xlsx');
+});
+
+test('createRegistry sets backupFile null when groups_file missing', () => {
+  const reg = createRegistry({
+    registry_backend: 'sheets', sheets_webapp_url: 'u', sheets_secret: 's'.repeat(20), groups_cache_file: 'c.json'
+  });
+  assert.strictEqual(reg.backupFile, null);
+});
+
+test('backendLabel returns Excel for excel and Google Sheets for sheets', () => {
+  assert.strictEqual(backendLabel({ registry_backend: 'excel' }), 'Excel');
+  assert.strictEqual(backendLabel({ registry_backend: 'sheets' }), 'Google Sheets');
 });
