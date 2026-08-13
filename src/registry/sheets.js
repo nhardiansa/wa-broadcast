@@ -80,11 +80,19 @@ class SheetsRegistry extends GroupRegistry {
       throw new Error(`Google Sheets migrate failed: ${(res && res.error) || 'unknown error'}`);
     }
     const out = (res && res.rows) || [];
-    this._writeCache(out);
-    if (this.backupFile) {
-      await writeXlsxBackup(this.backupFile, out);
+    if (out.length === 0) {
+      throw new Error('Google Sheets migrate returned no rows');
     }
-    return { count: out.length };
+    this._writeCache(out);
+    let backupError = undefined;
+    if (this.backupFile) {
+      try {
+        await writeXlsxBackup(this.backupFile, out);
+      } catch (err) {
+        backupError = err.message;
+      }
+    }
+    return { count: out.length, backupError };
   }
 
   async getGroupsByTag(tag) {

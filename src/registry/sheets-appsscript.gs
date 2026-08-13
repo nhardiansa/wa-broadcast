@@ -44,7 +44,8 @@ function readRows_(ss) {
 
 function writeRows_(ss, rows) {
   var ws = getSheet_(ss);
-  ws.clearContents();
+  var clearRows = Math.max(ws.getLastRow(), 1);
+  ws.getRange(1, 1, clearRows, HEADERS.length).clearContent();
   ws.appendRow(HEADERS);
   var values = rows.map(function (r) {
     return [String(r.group_id), String(r.group_name || ''), String(r.tag || ''), String(r.status || ''), Number(r.member_count) || 0, String(r.last_synced || '')];

@@ -11,6 +11,7 @@ function buildHelp(config) {
     '!resume — Lanjutkan broadcast yang tertunda',
     '!abort — Batalkan broadcast yang tertunda',
     '!grouptags — Lihat daftar tag & jumlah grup per tag',
+    '!migrate — Import tag lama dari Excel ke Google Sheets',
     '!help — Tampilkan bantuan ini'
   ].join('\n');
 }
