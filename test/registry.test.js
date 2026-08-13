@@ -136,3 +136,94 @@ test('syncGroups compacts stray empty rows and appends new groups contiguously',
   assert.strictEqual(ws2.getRow(3).getCell(1).value, 'g2@g.us');
   assert.strictEqual(ws2.getRow(4).getCell(1).value, 'g3@g.us');
 });
+
+const { SheetsRegistry } = require('../src/registry/sheets');
+
+function makeRegistry(overrides = {}) {
+  const reg = new SheetsRegistry({
+    webappUrl: 'https://script.google.com/macros/s/AKfy/exec',
+    secret: 's'.repeat(20),
+    cacheFile: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'sheet-')), 'cache.json'),
+    backupFile: null,
+    ...overrides
+  });
+  return reg;
+}
+
+function fakePost(responder) {
+  return (action, payload) => Promise.resolve(responder(action, payload));
+}
+
+const SYNC_OK = { ok: true, added: 1, updated: 2, inactive: 1, rows: [
+  { group_id: 'g1@g.us', group_name: 'Grup Satu', tag: 'ai,webinar', status: 'active', member_count: 10, last_synced: '2026-08-13T00:00:00.000Z' },
+  { group_id: 'g2@g.us', group_name: 'Grup Dua', tag: '', status: 'inactive', member_count: 5, last_synced: '2026-08-13T00:00:00.000Z' }
+]};
+
+test('SheetsRegistry.syncGroups posts sync action and writes cache', async () => {
+  const reg = makeRegistry();
+  reg._post = fakePost((action, payload) => {
+    assert.strictEqual(action, 'sync');
+    assert.strictEqual(payload.secret, reg.secret);
+    assert.strictEqual(payload.groups.length, 2);
+    return SYNC_OK;
+  });
+  const r = await reg.syncGroups([{ id: 'g1@g.us', name: 'A', memberCount: 1 }, { id: 'g2@g.us', name: 'B', memberCount: 2 }]);
+  assert.strictEqual(r.added, 1);
+  assert.strictEqual(r.updated, 2);
+  assert.strictEqual(r.inactive, 1);
+  assert.strictEqual(r.backupError, undefined);
+  const cache = JSON.parse(fs.readFileSync(reg.cacheFile, 'utf8'));
+  assert.strictEqual(cache.rows.length, 2);
+  assert.strictEqual(cache.rows[0].tag, 'ai,webinar');
+});
+
+test('SheetsRegistry.syncGroups does not update cache when sheets returns ok:false', async () => {
+  const reg = makeRegistry();
+  fs.writeFileSync(reg.cacheFile, JSON.stringify({ synced_at: 'old', rows: [{ group_id: 'keep', group_name: 'K', tag: 'x', status: 'active', member_count: 1 }] }));
+  reg._post = fakePost(() => ({ ok: false, error: 'unauthorized' }));
+  await assert.rejects(() => reg.syncGroups([{ id: 'g1@g.us', name: 'A', memberCount: 1 }]), /unauthorized/);
+  const cache = JSON.parse(fs.readFileSync(reg.cacheFile, 'utf8'));
+  assert.strictEqual(cache.rows[0].group_id, 'keep');
+});
+
+test('SheetsRegistry.syncGroups backup failure is non-fatal', async () => {
+  const reg = require('../src/registry/sheets');
+  const errFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'sheet-')), 'locked.xlsx');
+  fs.mkdirSync(errFile, { recursive: true }); // dir where a file is expected -> write throws
+  const inst = new SheetsRegistry({
+    webappUrl: 'u', secret: 's'.repeat(20),
+    cacheFile: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'sheet-')), 'cache.json'),
+    backupFile: errFile
+  });
+  inst._post = fakePost(() => SYNC_OK);
+  const r = await inst.syncGroups([{ id: 'g1@g.us', name: 'A', memberCount: 1 }]);
+  assert.strictEqual(r.added, 1);
+  assert.ok(r.backupError);
+});
+
+test('SheetsRegistry.getGroupsByTag reads cache and filters active + tag', async () => {
+  const reg = makeRegistry();
+  fs.writeFileSync(reg.cacheFile, JSON.stringify({ synced_at: 'x', rows: SYNC_OK.rows }));
+  let called = false;
+  reg._post = fakePost(() => { called = true; return SYNC_OK; });
+  const res = await reg.getGroupsByTag('ai');
+  assert.strictEqual(called, false);
+  assert.strictEqual(res.length, 1);
+  assert.strictEqual(res[0].id, 'g1@g.us');
+  assert.strictEqual(res[0].name, 'Grup Satu');
+  assert.strictEqual(res[0].memberCount, 10);
+});
+
+test('SheetsRegistry.getAllTags reads cache', async () => {
+  const reg = makeRegistry();
+  fs.writeFileSync(reg.cacheFile, JSON.stringify({ synced_at: 'x', rows: SYNC_OK.rows }));
+  const tags = await reg.getAllTags();
+  assert.strictEqual(tags.ai, 1);
+  assert.strictEqual(tags.webinar, 1);
+});
+
+test('SheetsRegistry.getGroupsByTag returns [] when cache missing', async () => {
+  const reg = makeRegistry({ cacheFile: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'sheet-')), 'nope.json') });
+  const res = await reg.getGroupsByTag('ai');
+  assert.deepStrictEqual(res, []);
+});
