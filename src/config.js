@@ -18,6 +18,14 @@ function loadConfig(configPath) {
   if (cfg.registry_backend === 'excel' && !cfg.groups_file) {
     throw new Error('config.groups_file required for excel backend');
   }
+  if (cfg.registry_backend === 'sheets') {
+    if (!cfg.sheets_webapp_url) throw new Error('config.sheets_webapp_url required for sheets backend');
+    if (!cfg.sheets_secret) throw new Error('config.sheets_secret required for sheets backend');
+    if (typeof cfg.sheets_secret !== 'string' || cfg.sheets_secret.length < 16) {
+      throw new Error('config.sheets_secret must be at least 16 chars');
+    }
+    if (!cfg.groups_cache_file) throw new Error('config.groups_cache_file required for sheets backend');
+  }
   return cfg;
 }
 

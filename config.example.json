@@ -5,5 +5,8 @@
   "delay_min_sec": 30,
   "delay_max_sec": 90,
   "db_path": "data/broadcast.db",
-  "media_dir": "data/media"
+  "media_dir": "data/media",
+  "sheets_webapp_url": "",
+  "sheets_secret": "",
+  "groups_cache_file": "data/groups-cache.json"
 }
