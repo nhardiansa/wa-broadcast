@@ -1,0 +1,245 @@
+# Review package: 141cf82..1e74758
+
+## Commits
+
+1e74758 feat: make sync/broadcast/help messages backend-aware
+
+## Files changed
+ src/commands/broadcast.js |  3 ++-
+ src/commands/help.js      | 36 ++++++++++++++++++++----------------
+ src/commands/sync.js      | 15 ++++++++++++---
+ test/broadcast.test.js    |  2 +-
+ test/help.test.js         |  2 +-
+ test/sync.test.js         |  2 +-
+ 6 files changed, 37 insertions(+), 23 deletions(-)
+
+## Diff
+diff --git a/src/commands/broadcast.js b/src/commands/broadcast.js
+index 3d250fa..656d008 100644
+--- a/src/commands/broadcast.js
++++ b/src/commands/broadcast.js
+@@ -1,12 +1,13 @@
+ const { parseTagArg } = require('./parser');
+ const { getBody, getQuotedMsg } = require('../wa-utils');
++const { backendLabel } = require('../registry');
+ 
+ function formatDur(sec) {
+   if (sec < 60) return `${sec} dtk`;
+   if (sec < 3600) return `${Math.round(sec / 60)} menit`;
+   const h = Math.floor(sec / 3600);
+   const m = Math.round((sec % 3600) / 60);
+   return `${h} jam ${m} menit`;
+ }
+ 
+ function formatClock(date) {
+@@ -32,21 +33,21 @@ async function handleBroadcast({ sock, registry, msg, planStore, reply, config }
+     await reply('Format: !broadcast !<tag> (reply pesan konten)');
+     return;
+   }
+   const quoted = getQuotedMsg(msg);
+   if (!quoted) {
+     await reply('Reply pesan konten dengan perintah ini.');
+     return;
+   }
+   const groups = await registry.getGroupsByTag(tag);
+   if (!groups.length) {
+-    await reply(`Tidak ada grup aktif ber-tag "${tag}". Jalankan !sync atau cek tag di Excel.`);
++    await reply(`Tidak ada grup aktif ber-tag "${tag}". Jalankan !sync atau cek tag di ${backendLabel(config)}.`);
+     return;
+   }
+   const plan = planStore.create({
+     owner: msg.key.remoteJid,
+     contentMessage: quoted,
+     groups,
+     tag
+   });
+   const cfg = config || { delay_min_sec: 30, delay_max_sec: 90 };
+   const est = estimateRange(groups.length, cfg.delay_min_sec, cfg.delay_max_sec);
+diff --git a/src/commands/help.js b/src/commands/help.js
+index 20fe3bb..062ab0c 100644
+--- a/src/commands/help.js
++++ b/src/commands/help.js
+@@ -1,29 +1,33 @@
+-const HELP_TEXT = [
+-  'Daftar perintah WA Broadcast Bot:',
+-  '',
+-  '!sync ÔÇö Tarik semua grup terbaru ke Excel',
+-  '!broadcast !<tag> ÔÇö (reply pesan konten) Buat rencana broadcast ke grup ber-tag',
+-  '!yes ÔÇö (reply pesan rencana) Konfirmasi & mulai kirim',
+-  '!cancel ÔÇö (reply pesan rencana) Batalkan rencana',
+-  '!resume ÔÇö Lanjutkan broadcast yang tertunda',
+-  '!abort ÔÇö Batalkan broadcast yang tertunda',
+-  '!grouptags ÔÇö Lihat daftar tag & jumlah grup per tag',
+-  '!help ÔÇö Tampilkan bantuan ini'
+-].join('\n');
++const { backendLabel } = require('../registry');
+ 
+-async function handleHelp({ reply }) {
+-  await reply(HELP_TEXT);
++function buildHelp(config) {
++  return [
++    'Daftar perintah WA Broadcast Bot:',
++    '',
++    `!sync ÔÇö Tarik semua grup terbaru ke ${backendLabel(config)}`,
++    '!broadcast !<tag> ÔÇö (reply pesan konten) Buat rencana broadcast ke grup ber-tag',
++    '!yes ÔÇö (reply pesan rencana) Konfirmasi & mulai kirim',
++    '!cancel ÔÇö (reply pesan rencana) Batalkan rencana',
++    '!resume ÔÇö Lanjutkan broadcast yang tertunda',
++    '!abort ÔÇö Batalkan broadcast yang tertunda',
++    '!grouptags ÔÇö Lihat daftar tag & jumlah grup per tag',
++    '!help ÔÇö Tampilkan bantuan ini'
++  ].join('\n');
+ }
+ 
+-async function handleGroupTags({ registry, reply }) {
++async function handleHelp({ reply, config }) {
++  await reply(buildHelp(config));
++}
++
++async function handleGroupTags({ registry, reply, config }) {
+   const tags = await registry.getAllTags();
+   const keys = Object.keys(tags);
+   if (!keys.length) {
+-    await reply('Belum ada tag. Jalankan !sync lalu isi kolom tag di Excel.');
++    await reply(`Belum ada tag. Jalankan !sync lalu isi kolom tag di ${backendLabel(config)}.`);
+     return;
+   }
+   const lines = keys.map(k => `- ${k}: ${tags[k]} grup`).sort();
+   await reply('Tag aktif:\n' + lines.join('\n'));
+ }
+ 
+ module.exports = { handleHelp, handleGroupTags };
+diff --git a/src/commands/sync.js b/src/commands/sync.js
+index b4cab35..fcd9e59 100644
+--- a/src/commands/sync.js
++++ b/src/commands/sync.js
+@@ -1,39 +1,48 @@
+ const { sleep } = require('../broadcast/engine');
++const { backendLabel } = require('../registry');
+ 
+-async function handleSync({ sock, registry, msg, reply }) {
++async function handleSync({ sock, registry, msg, reply, config }) {
+   let groupsMeta;
+   for (let attempt = 1; attempt <= 3; attempt++) {
+     try {
+       groupsMeta = await sock.groupFetchAllParticipating();
+       break;
+     } catch (err) {
+       if (attempt === 3) {
+         await reply(`Gagal mengambil daftar grup: ${err.message}. Coba lagi.`);
+         return;
+       }
+       await sleep(3000);
+     }
+   }
+ 
+   const groups = Object.entries(groupsMeta || {}).map(([jid, meta]) => ({
+     id: jid,
+     name: meta.subject || jid,
+     memberCount: (meta.participants && meta.participants.length) || 0
+   }));
+ 
++  const label = backendLabel(config);
++  const hint = label === 'Excel'
++    ? 'Pastikan file groups.xlsx tidak terbuka di Excel.'
++    : 'Cek URL webhook, secret, dan koneksi internet.';
+   for (let attempt = 1; attempt <= 3; attempt++) {
+     try {
+       const r = await registry.syncGroups(groups);
+-      await reply(`Sync selesai: +${r.added} grup baru, ${r.updated} di-update, ${r.inactive} jadi inactive. Total ${groups.length} grup.`);
++      let text = `Sync selesai: +${r.added} grup baru, ${r.updated} di-update, ${r.inactive} jadi inactive. Total ${groups.length} grup.`;
++      if (r.backupError) {
++        text += `\nBackup Excel gagal: ${r.backupError}`;
++      }
++      await reply(text);
+       return;
+     } catch (err) {
+       if (attempt === 3) {
+-        await reply(`Gagal sync ke Excel: ${err.message}. Pastikan file groups.xlsx tidak terbuka di Excel.`);
++        await reply(`Gagal sync ke ${label}: ${err.message}. ${hint}`);
+         return;
+       }
+       await sleep(2000);
+     }
+   }
+ }
+ 
+ module.exports = { handleSync };
+diff --git a/test/broadcast.test.js b/test/broadcast.test.js
+index ab1e310..60e4be9 100644
+--- a/test/broadcast.test.js
++++ b/test/broadcast.test.js
+@@ -15,21 +15,21 @@ function makeReplyMsg(body, opts = {}) {
+           : {}
+       }
+     }
+   };
+ }
+ 
+ function ctxFor(msg, registry, planStore, config) {
+   let seq = 0;
+   const replies = [];
+   const reply = async (t) => { replies.push(t); return { key: { id: 'reply_' + (++seq) } }; };
+-  return { sock: {}, registry, msg, planStore, reply, replies, config };
++  return { sock: {}, registry, msg, planStore, reply, replies, config: config || { registry_backend: 'excel' } };
+ }
+ 
+ test('handleBroadcast requires reply context', async () => {
+   const registry = { async getGroupsByTag() { return [{ id: 'g', name: 'G', memberCount: 1 }]; } };
+   const planStore = new PlanStore();
+   const msg = makeReplyMsg('!broadcast !ai', { quoted: null });
+   const ctx = ctxFor(msg, registry, planStore);
+   await handleBroadcast(ctx);
+   assert.ok(ctx.replies[0].includes('Reply pesan konten'));
+ });
+diff --git a/test/help.test.js b/test/help.test.js
+index 2e512dc..73edb8d 100644
+--- a/test/help.test.js
++++ b/test/help.test.js
+@@ -1,18 +1,18 @@
+ const test = require('node:test');
+ const assert = require('node:assert');
+ const { handleHelp, handleGroupTags } = require('../src/commands/help');
+ 
+ function ctxFor(registry) {
+   const replies = [];
+   const reply = async (t) => { replies.push(t); };
+-  return { registry, reply, replies };
++  return { registry, reply, replies, config: { registry_backend: 'excel' } };
+ }
+ 
+ test('handleHelp replies with all commands', async () => {
+   const ctx = ctxFor({});
+   await handleHelp(ctx);
+   const t = ctx.replies[0];
+   for (const cmd of ['!sync', '!broadcast', '!yes', '!cancel', '!resume', '!abort', '!grouptags', '!help']) {
+     assert.ok(t.includes(cmd), `missing ${cmd}`);
+   }
+ });
+diff --git a/test/sync.test.js b/test/sync.test.js
+index afb4239..f614f0e 100644
+--- a/test/sync.test.js
++++ b/test/sync.test.js
+@@ -2,21 +2,21 @@ const test = require('node:test');
+ const assert = require('node:assert');
+ const { handleSync } = require('../src/commands/sync');
+ 
+ function fakeSock(groupsMap) {
+   return { async groupFetchAllParticipating() { return groupsMap; } };
+ }
+ 
+ function fakeCtx(overrides = {}) {
+   const replies = [];
+   const reply = async (text) => { replies.push(text); };
+-  return { sock: fakeSock(overrides.groups || {}), registry: overrides.registry, msg: {}, reply, replies };
++  return { sock: fakeSock(overrides.groups || {}), registry: overrides.registry, msg: {}, reply, replies, config: overrides.config || { registry_backend: 'excel' } };
+ }
+ 
+ test('handleSync replies with summary on success', async () => {
+   const registry = { async syncGroups(g) { return { added: 2, updated: 0, inactive: 0 }; } };
+   const groups = {
+     'g1@g.us': { subject: 'A', participants: [{}, {}, {}] },
+     'g2@g.us': { subject: 'B', participants: [{}] }
+   };
+   const ctx = fakeCtx({ groups, registry });
+   await handleSync(ctx);

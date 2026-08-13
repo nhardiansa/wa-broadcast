@@ -1,0 +1,107 @@
+# Review package: d5a8028..ada002a
+
+## Commits
+
+ada002a fix: preserve user columns G+ on sheet rewrite; add !migrate help; guard migrate write
+
+## Files changed
+ src/commands/help.js              |  1 +
+ src/registry/sheets-appsscript.gs |  3 ++-
+ src/registry/sheets.js            | 12 ++++++++++--
+ 3 files changed, 13 insertions(+), 3 deletions(-)
+
+## Diff
+diff --git a/src/commands/help.js b/src/commands/help.js
+index 062ab0c..8f07d2f 100644
+--- a/src/commands/help.js
++++ b/src/commands/help.js
+@@ -4,20 +4,21 @@ function buildHelp(config) {
+   return [
+     'Daftar perintah WA Broadcast Bot:',
+     '',
+     `!sync ÔÇö Tarik semua grup terbaru ke ${backendLabel(config)}`,
+     '!broadcast !<tag> ÔÇö (reply pesan konten) Buat rencana broadcast ke grup ber-tag',
+     '!yes ÔÇö (reply pesan rencana) Konfirmasi & mulai kirim',
+     '!cancel ÔÇö (reply pesan rencana) Batalkan rencana',
+     '!resume ÔÇö Lanjutkan broadcast yang tertunda',
+     '!abort ÔÇö Batalkan broadcast yang tertunda',
+     '!grouptags ÔÇö Lihat daftar tag & jumlah grup per tag',
++    '!migrate ÔÇö Import tag lama dari Excel ke Google Sheets',
+     '!help ÔÇö Tampilkan bantuan ini'
+   ].join('\n');
+ }
+ 
+ async function handleHelp({ reply, config }) {
+   await reply(buildHelp(config));
+ }
+ 
+ async function handleGroupTags({ registry, reply, config }) {
+   const tags = await registry.getAllTags();
+diff --git a/src/registry/sheets-appsscript.gs b/src/registry/sheets-appsscript.gs
+index c9f7e17..9864d40 100644
+--- a/src/registry/sheets-appsscript.gs
++++ b/src/registry/sheets-appsscript.gs
+@@ -37,21 +37,22 @@ function readRows_(ss) {
+       status: String(v[3] || ''),
+       member_count: Number(v[4]) || 0,
+       last_synced: String(v[5] || '')
+     });
+   }
+   return rows;
+ }
+ 
+ function writeRows_(ss, rows) {
+   var ws = getSheet_(ss);
+-  ws.clearContents();
++  var clearRows = Math.max(ws.getLastRow(), 1);
++  ws.getRange(1, 1, clearRows, HEADERS.length).clearContent();
+   ws.appendRow(HEADERS);
+   var values = rows.map(function (r) {
+     return [String(r.group_id), String(r.group_name || ''), String(r.tag || ''), String(r.status || ''), Number(r.member_count) || 0, String(r.last_synced || '')];
+   });
+   if (values.length) ws.getRange(2, 1, values.length, HEADERS.length).setValues(values);
+ }
+ 
+ function handleRead(ss) {
+   return jsonResponse({ ok: true, rows: readRows_(ss) });
+ }
+diff --git a/src/registry/sheets.js b/src/registry/sheets.js
+index 71a17b8..7db812e 100644
+--- a/src/registry/sheets.js
++++ b/src/registry/sheets.js
+@@ -73,25 +73,33 @@ class SheetsRegistry extends GroupRegistry {
+       backupError
+     };
+   }
+ 
+   async migrate(rows) {
+     const res = await this._post('migrate', { secret: this.secret, rows });
+     if (!res || !res.ok) {
+       throw new Error(`Google Sheets migrate failed: ${(res && res.error) || 'unknown error'}`);
+     }
+     const out = (res && res.rows) || [];
++    if (out.length === 0) {
++      throw new Error('Google Sheets migrate returned no rows');
++    }
+     this._writeCache(out);
++    let backupError = undefined;
+     if (this.backupFile) {
+-      await writeXlsxBackup(this.backupFile, out);
++      try {
++        await writeXlsxBackup(this.backupFile, out);
++      } catch (err) {
++        backupError = err.message;
++      }
+     }
+-    return { count: out.length };
++    return { count: out.length, backupError };
+   }
+ 
+   async getGroupsByTag(tag) {
+     const want = String(tag).trim().toLowerCase();
+     const rows = this._readCache();
+     return rows
+       .filter(r => r.status === 'active')
+       .filter(r => parseTags(r.tag).includes(want))
+       .map(r => ({ id: r.group_id, name: r.group_name, tag: r.tag, memberCount: r.member_count }));
+   }

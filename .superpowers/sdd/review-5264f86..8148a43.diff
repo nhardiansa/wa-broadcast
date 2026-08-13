@@ -1,0 +1,110 @@
+# Review package: 5264f86..8148a43
+
+## Commits
+
+8148a43 feat: validate sheets registry backend config fields
+
+## Files changed
+ config.example.json |  5 ++++-
+ src/config.js       |  8 ++++++++
+ test/config.test.js | 37 +++++++++++++++++++++++++++++++++++++
+ 3 files changed, 49 insertions(+), 1 deletion(-)
+
+## Diff
+diff --git a/config.example.json b/config.example.json
+index 3200370..0b54878 100644
+--- a/config.example.json
++++ b/config.example.json
+@@ -1,9 +1,12 @@
+ {
+   "owner_number": "62812xxxxx@c.us",
+   "registry_backend": "excel",
+   "groups_file": "data/groups.xlsx",
+   "delay_min_sec": 30,
+   "delay_max_sec": 90,
+   "db_path": "data/broadcast.db",
+-  "media_dir": "data/media"
++  "media_dir": "data/media",
++  "sheets_webapp_url": "",
++  "sheets_secret": "",
++  "groups_cache_file": "data/groups-cache.json"
+ }
+diff --git a/src/config.js b/src/config.js
+index ca8489f..9ee470e 100644
+--- a/src/config.js
++++ b/src/config.js
+@@ -11,14 +11,22 @@ function loadConfig(configPath) {
+   }
+   if (!BACKENDS.includes(cfg.registry_backend)) {
+     throw new Error('config.registry_backend must be "excel" or "sheets"');
+   }
+   if (cfg.delay_min_sec < 0 || cfg.delay_max_sec < cfg.delay_min_sec) {
+     throw new Error('config delay_min_sec/max invalid');
+   }
+   if (cfg.registry_backend === 'excel' && !cfg.groups_file) {
+     throw new Error('config.groups_file required for excel backend');
+   }
++  if (cfg.registry_backend === 'sheets') {
++    if (!cfg.sheets_webapp_url) throw new Error('config.sheets_webapp_url required for sheets backend');
++    if (!cfg.sheets_secret) throw new Error('config.sheets_secret required for sheets backend');
++    if (typeof cfg.sheets_secret !== 'string' || cfg.sheets_secret.length < 16) {
++      throw new Error('config.sheets_secret must be at least 16 chars');
++    }
++    if (!cfg.groups_cache_file) throw new Error('config.groups_cache_file required for sheets backend');
++  }
+   return cfg;
+ }
+ 
+ module.exports = { loadConfig };
+diff --git a/test/config.test.js b/test/config.test.js
+index 20844f6..13ceab4 100644
+--- a/test/config.test.js
++++ b/test/config.test.js
+@@ -44,10 +44,47 @@ test('loadConfig throws when delay_max < delay_min', () => {
+   assert.throws(() => loadConfig(p), /delay/);
+ });
+ 
+ test('loadConfig throws when excel backend missing groups_file', () => {
+   const p = writeCfg({
+     owner_number: '6281@c.us', registry_backend: 'excel',
+     delay_min_sec: 30, delay_max_sec: 90, db_path: 'x.db', media_dir: 'm'
+   });
+   assert.throws(() => loadConfig(p), /groups_file/);
+ });
++
++const SHEETS_BASE = {
++  owner_number: '6281@c.us', registry_backend: 'sheets',
++  sheets_webapp_url: 'https://script.google.com/macros/s/AKfy/exec', sheets_secret: 'x'.repeat(20),
++  groups_cache_file: 'data/groups-cache.json',
++  delay_min_sec: 30, delay_max_sec: 90, db_path: 'x.db', media_dir: 'm'
++};
++
++test('loadConfig accepts sheets backend with required fields', () => {
++  const cfg = loadConfig(writeCfg({ ...SHEETS_BASE }));
++  assert.strictEqual(cfg.registry_backend, 'sheets');
++  assert.strictEqual(cfg.sheets_webapp_url, SHEETS_BASE.sheets_webapp_url);
++});
++
++test('loadConfig throws when sheets missing sheets_webapp_url', () => {
++  const { sheets_webapp_url, ...rest } = SHEETS_BASE;
++  assert.throws(() => loadConfig(writeCfg(rest)), /sheets_webapp_url/);
++});
++
++test('loadConfig throws when sheets missing sheets_secret', () => {
++  const { sheets_secret, ...rest } = SHEETS_BASE;
++  assert.throws(() => loadConfig(writeCfg(rest)), /sheets_secret/);
++});
++
++test('loadConfig throws when sheets_secret too short', () => {
++  assert.throws(() => loadConfig(writeCfg({ ...SHEETS_BASE, sheets_secret: 'short' })), /sheets_secret/);
++});
++
++test('loadConfig throws when sheets missing groups_cache_file', () => {
++  const { groups_cache_file, ...rest } = SHEETS_BASE;
++  assert.throws(() => loadConfig(writeCfg(rest)), /groups_cache_file/);
++});
++
++test('loadConfig accepts sheets without groups_file (no backup)', () => {
++  const cfg = loadConfig(writeCfg(SHEETS_BASE));
++  assert.strictEqual(cfg.groups_file, undefined);
++});

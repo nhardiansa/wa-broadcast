@@ -1,0 +1,105 @@
+# Review package: 051b6bf..141cf82
+
+## Commits
+
+141cf82 feat: wire sheets registry backend and add backendLabel helper
+
+## Files changed
+ src/registry/index.js | 14 ++++++++++++--
+ test/registry.test.js | 30 +++++++++++++++++++++++++++++-
+ 2 files changed, 41 insertions(+), 3 deletions(-)
+
+## Diff
+diff --git a/src/registry/index.js b/src/registry/index.js
+index 5e9d319..c60631e 100644
+--- a/src/registry/index.js
++++ b/src/registry/index.js
+@@ -1,14 +1,24 @@
+ const { ExcelRegistry } = require('./excel');
++const { SheetsRegistry } = require('./sheets');
+ 
+ function createRegistry(config) {
+   switch (config.registry_backend) {
+     case 'excel':
+       return new ExcelRegistry(config.groups_file);
+     case 'sheets':
+-      throw new Error('Sheets backend not yet implemented');
++      return new SheetsRegistry({
++        webappUrl: config.sheets_webapp_url,
++        secret: config.sheets_secret,
++        cacheFile: config.groups_cache_file,
++        backupFile: config.groups_file || null
++      });
+     default:
+       throw new Error(`Unknown registry_backend: ${config.registry_backend}`);
+   }
+ }
+ 
+-module.exports = { createRegistry };
++function backendLabel(config) {
++  return config.registry_backend === 'sheets' ? 'Google Sheets' : 'Excel';
++}
++
++module.exports = { createRegistry, backendLabel };
+diff --git a/test/registry.test.js b/test/registry.test.js
+index 85796dc..23f3098 100644
+--- a/test/registry.test.js
++++ b/test/registry.test.js
+@@ -1,17 +1,17 @@
+ const test = require('node:test');
+ const assert = require('node:assert');
+ const fs = require('fs');
+ const path = require('path');
+ const os = require('os');
+ const { ExcelRegistry } = require('../src/registry/excel');
+-const { createRegistry } = require('../src/registry');
++const { createRegistry, backendLabel } = require('../src/registry');
+ 
+ function tmpFile() {
+   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'reg-'));
+   return path.join(dir, 'groups.xlsx');
+ }
+ 
+ test('syncGroups creates file with header and rows', async () => {
+   const reg = new ExcelRegistry(tmpFile());
+   const r = await reg.syncGroups([
+     { id: 'g1@g.us', name: 'Grup Satu', memberCount: 10 },
+@@ -220,10 +220,38 @@ test('SheetsRegistry.getAllTags reads cache', async () => {
+   const tags = await reg.getAllTags();
+   assert.strictEqual(tags.ai, 1);
+   assert.strictEqual(tags.webinar, 1);
+ });
+ 
+ test('SheetsRegistry.getGroupsByTag returns [] when cache missing', async () => {
+   const reg = makeRegistry({ cacheFile: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'sheet-')), 'nope.json') });
+   const res = await reg.getGroupsByTag('ai');
+   assert.deepStrictEqual(res, []);
+ });
++
++test('createRegistry returns SheetsRegistry for sheets backend', () => {
++  const reg = createRegistry({
++    registry_backend: 'sheets',
++    sheets_webapp_url: 'u', sheets_secret: 's'.repeat(20), groups_cache_file: 'c.json'
++  });
++  assert.ok(reg instanceof SheetsRegistry);
++});
++
++test('createRegistry passes backupFile from groups_file', () => {
++  const reg = createRegistry({
++    registry_backend: 'sheets',
++    sheets_webapp_url: 'u', sheets_secret: 's'.repeat(20), groups_cache_file: 'c.json', groups_file: 'data/groups.xlsx'
++  });
++  assert.strictEqual(reg.backupFile, 'data/groups.xlsx');
++});
++
++test('createRegistry sets backupFile null when groups_file missing', () => {
++  const reg = createRegistry({
++    registry_backend: 'sheets', sheets_webapp_url: 'u', sheets_secret: 's'.repeat(20), groups_cache_file: 'c.json'
++  });
++  assert.strictEqual(reg.backupFile, null);
++});
++
++test('backendLabel returns Excel for excel and Google Sheets for sheets', () => {
++  assert.strictEqual(backendLabel({ registry_backend: 'excel' }), 'Excel');
++  assert.strictEqual(backendLabel({ registry_backend: 'sheets' }), 'Google Sheets');
++});

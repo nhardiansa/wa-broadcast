@@ -1,0 +1,196 @@
+# Review package: 1e74758..9b05934
+
+## Commits
+
+9b05934 feat: add one-time !migrate command to import old excel tags
+
+## Files changed
+ src/commands/migrate.js | 48 ++++++++++++++++++++++++++++++++++++++++++++++++
+ src/commands/parser.js  |  2 +-
+ src/index.js            |  4 ++++
+ test/migrate.test.js    | 35 +++++++++++++++++++++++++++++++++++
+ test/parser.test.js     |  4 ++++
+ 5 files changed, 92 insertions(+), 1 deletion(-)
+
+## Diff
+diff --git a/src/commands/migrate.js b/src/commands/migrate.js
+new file mode 100644
+index 0000000..646be5f
+--- /dev/null
++++ b/src/commands/migrate.js
+@@ -0,0 +1,48 @@
++const ExcelJS = require('exceljs');
++const fs = require('fs');
++
++async function readOldXlsx(filePath) {
++  if (!fs.existsSync(filePath)) return [];
++  const wb = new ExcelJS.Workbook();
++  await wb.xlsx.readFile(filePath);
++  const ws = wb.getWorksheet('Groups');
++  if (!ws) return [];
++  const colMap = {};
++  ws.getRow(1).eachCell((cell, colNumber) => { colMap[cell.value] = colNumber; });
++  if (!colMap.group_id) return [];
++  const rows = [];
++  for (let r = 2; r <= ws.rowCount; r++) {
++    const row = ws.getRow(r);
++    const gid = row.getCell(colMap.group_id).value;
++    if (!gid) continue;
++    rows.push({
++      group_id: String(gid),
++      group_name: String(row.getCell(colMap.group_name).value || ''),
++      tag: String(row.getCell(colMap.tag).value || ''),
++      status: String(row.getCell(colMap.status).value || 'active'),
++      member_count: Number(row.getCell(colMap.member_count).value) || 0
++    });
++  }
++  return rows;
++}
++
++async function handleMigrate({ registry, config, reply }) {
++  if (typeof registry.migrate !== 'function') {
++    await reply('!migrate hanya berlaku saat registry_backend "sheets".');
++    return;
++  }
++  const xlsxPath = config.groups_file;
++  if (!xlsxPath) {
++    await reply('config.groups_file tidak diset; tidak ada file Excel untuk dimigrasi.');
++    return;
++  }
++  const rows = await readOldXlsx(xlsxPath);
++  if (!rows.length) {
++    await reply('Tidak ada data di file Excel untuk dimigrasi.');
++    return;
++  }
++  const res = await registry.migrate(rows);
++  await reply(`Migrasi selesai: ${res.count} grup ditulis ke Google Sheets. Jalankan !sync untuk refresh roster.`);
++}
++
++module.exports = { handleMigrate, readOldXlsx };
+diff --git a/src/commands/parser.js b/src/commands/parser.js
+index eaf2306..48c41f9 100644
+--- a/src/commands/parser.js
++++ b/src/commands/parser.js
+@@ -1,11 +1,11 @@
+-const COMMANDS = ['!broadcast', '!cancel', '!abort', '!resume', '!sync', '!yes', '!grouptags', '!help'];
++const COMMANDS = ['!broadcast', '!cancel', '!abort', '!resume', '!sync', '!yes', '!grouptags', '!migrate', '!help'];
+ 
+ function parseCommand(text) {
+   if (typeof text !== 'string') return null;
+   const trimmed = text.trim();
+   for (const cmd of COMMANDS) {
+     if (trimmed === cmd) return { command: cmd, args: '' };
+     if (trimmed.startsWith(cmd + ' ')) return { command: cmd, args: trimmed.slice(cmd.length).trim() };
+   }
+   return null;
+ }
+diff --git a/src/index.js b/src/index.js
+index a5ce699..5195aec 100644
+--- a/src/index.js
++++ b/src/index.js
+@@ -2,20 +2,21 @@ const path = require('path');
+ const { loadConfig } = require('./config');
+ const { createClient, AUTH_DIR } = require('./client');
+ const { createRegistry } = require('./registry');
+ const { getDb } = require('./db');
+ const { isOwner } = require('./auth');
+ const { getBody, getSenderNumber } = require('./wa-utils');
+ const { loadLidMap } = require('./lidmap');
+ const { parseCommand } = require('./commands/parser');
+ const { PlanStore } = require('./commands/plans');
+ const { handleSync } = require('./commands/sync');
++const { handleMigrate } = require('./commands/migrate');
+ const { handleBroadcast } = require('./commands/broadcast');
+ const { handleYes, handleCancel, handleResume, handleAbort } = require('./commands/confirm');
+ const { handleHelp, handleGroupTags } = require('./commands/help');
+ const { notifyInterrupted } = require('./broadcast/resume');
+ 
+ const configPath = path.join(__dirname, '..', 'config.json');
+ const config = loadConfig(configPath);
+ const registry = createRegistry(config);
+ const db = getDb(path.join(__dirname, '..', config.db_path));
+ const lidMap = loadLidMap(path.join(__dirname, '..', AUTH_DIR));
+@@ -62,20 +63,23 @@ async function connect() {
+             break;
+           case '!resume':
+             await handleResume(ctx);
+             break;
+           case '!abort':
+             await handleAbort(ctx);
+             break;
+           case '!grouptags':
+             await handleGroupTags(ctx);
+             break;
++          case '!migrate':
++            await handleMigrate(ctx);
++            break;
+           case '!help':
+             await handleHelp(ctx);
+             break;
+         }
+       } catch (err) {
+         console.error('Handler error:', err);
+       }
+     }
+   });
+ 
+diff --git a/test/migrate.test.js b/test/migrate.test.js
+new file mode 100644
+index 0000000..4863357
+--- /dev/null
++++ b/test/migrate.test.js
+@@ -0,0 +1,35 @@
++const test = require('node:test');
++const assert = require('node:assert');
++const fs = require('fs');
++const path = require('path');
++const os = require('os');
++const ExcelJS = require('exceljs');
++const { SheetsRegistry } = require('../src/registry/sheets');
++const { handleMigrate } = require('../src/commands/migrate');
++
++test('handleMigrate reads old xlsx and calls registry.migrate', async () => {
++  const ws = new ExcelJS.Workbook();
++  const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mig-')), 'old.xlsx');
++  const sheet = ws.addWorksheet('Groups');
++  sheet.addRow(['group_id', 'group_name', 'tag', 'status', 'member_count', 'last_synced']);
++  sheet.addRow(['g1@g.us', 'Grup Satu', 'ai,webinar', 'active', 10, '']);
++  await ws.xlsx.writeFile(f);
++
++  const reg = new SheetsRegistry({ webappUrl: 'u', secret: 's'.repeat(20), cacheFile: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mig-')), 'c.json') });
++  reg._post = async (action, payload) => {
++    assert.strictEqual(action, 'migrate');
++    assert.strictEqual(payload.rows.length, 1);
++    assert.strictEqual(payload.rows[0].tag, 'ai,webinar');
++    return { ok: true, count: 1, rows: payload.rows };
++  };
++  const replies = [];
++  await handleMigrate({ registry: reg, config: { groups_file: f }, reply: async (t) => replies.push(t) });
++  assert.strictEqual(replies.length, 1);
++  assert.match(replies[0], /Migrasi selesai: 1 grup/);
++});
++
++test('handleMigrate rejects when registry lacks migrate (not sheets)', async () => {
++  const replies = [];
++  await handleMigrate({ registry: {}, config: {}, reply: async (t) => replies.push(t) });
++  assert.match(replies[0], /sheets/);
++});
+diff --git a/test/parser.test.js b/test/parser.test.js
+index 45b45be..0142083 100644
+--- a/test/parser.test.js
++++ b/test/parser.test.js
+@@ -28,10 +28,14 @@ test('parseCommand does not match prefix-only (!bro)', () => {
+ test('parseTagArg returns lowercased tag', () => {
+   assert.strictEqual(parseTagArg('!AI'), 'ai');
+   assert.strictEqual(parseTagArg('!ai'), 'ai');
+ });
+ 
+ test('parseTagArg returns null when no leading bang', () => {
+   assert.strictEqual(parseTagArg('ai'), null);
+   assert.strictEqual(parseTagArg(''), null);
+   assert.strictEqual(parseTagArg(null), null);
+ });
++
++test('parseCommand recognizes !migrate', () => {
++  assert.deepStrictEqual(parseCommand('!migrate'), { command: '!migrate', args: '' });
++});
