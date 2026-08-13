@@ -16,61 +16,61 @@ class ExcelRegistry extends GroupRegistry {
     this.filePath = filePath;
   }
 
-  async _readOrCreateWorkbook() {
+  async syncGroups(groups) {
+    const dir = path.dirname(this.filePath);
+    fs.mkdirSync(dir, { recursive: true });
     const wb = new ExcelJS.Workbook();
     if (fs.existsSync(this.filePath)) {
       await wb.xlsx.readFile(this.filePath);
     }
-    let ws = wb.getWorksheet(SHEET_NAME);
-    if (!ws) {
-      ws = wb.addWorksheet(SHEET_NAME);
-      ws.addRow(HEADERS);
-    }
-    return { wb, ws };
-  }
-
-  async syncGroups(groups) {
-    const dir = path.dirname(this.filePath);
-    fs.mkdirSync(dir, { recursive: true });
-    const { wb, ws } = await this._readOrCreateWorkbook();
-
-    const colMap = {};
-    ws.getRow(1).eachCell((cell, colNumber) => { colMap[cell.value] = colNumber; });
 
     const existing = {};
-    for (let r = 2; r <= ws.rowCount; r++) {
-      const row = ws.getRow(r);
-      const gid = row.getCell(colMap.group_id).value;
-      if (gid) existing[gid] = row;
+    const order = [];
+    const oldWs = wb.getWorksheet(SHEET_NAME);
+    if (oldWs) {
+      const colMap = {};
+      oldWs.getRow(1).eachCell((cell, colNumber) => { colMap[cell.value] = colNumber; });
+      if (colMap.group_id) {
+        for (let r = 2; r <= oldWs.rowCount; r++) {
+          const row = oldWs.getRow(r);
+          const gid = row.getCell(colMap.group_id).value;
+          if (!gid || existing[gid]) continue;
+          existing[gid] = {
+            name: row.getCell(colMap.group_name).value,
+            tag: row.getCell(colMap.tag).value || '',
+            status: row.getCell(colMap.status).value,
+            memberCount: row.getCell(colMap.member_count).value
+          };
+          order.push(gid);
+        }
+      }
+      wb.removeWorksheet(oldWs.id);
     }
 
-    const waIds = new Set(groups.map(g => g.id));
+    const ws = wb.addWorksheet(SHEET_NAME);
+    ws.addRow(HEADERS);
+
+    const waMap = new Map(groups.map(g => [g.id, g]));
     const now = new Date().toISOString();
     let added = 0, updated = 0, inactive = 0;
 
-    for (const g of groups) {
-      if (existing[g.id]) {
-        const row = existing[g.id];
-        const prevName = row.getCell(colMap.group_name).value;
-        row.getCell(colMap.group_name).value = g.name;
-        row.getCell(colMap.member_count).value = g.memberCount;
-        row.getCell(colMap.last_synced).value = now;
-        row.getCell(colMap.status).value = 'active';
-        if (prevName !== g.name) updated++;
+    for (const gid of order) {
+      const ex = existing[gid];
+      if (waMap.has(gid)) {
+        const g = waMap.get(gid);
+        ws.addRow([gid, g.name, ex.tag, 'active', g.memberCount, now]);
+        if (ex.name !== g.name) updated++;
       } else {
-        const newRow = ws.addRow([g.id, g.name, '', 'active', g.memberCount, now]);
-        existing[g.id] = newRow;
-        added++;
+        const wasActive = ex.status === 'active';
+        ws.addRow([gid, ex.name, ex.tag, wasActive ? 'inactive' : (ex.status || 'inactive'), ex.memberCount, now]);
+        if (wasActive) inactive++;
       }
     }
 
-    for (const [gid, row] of Object.entries(existing)) {
-      if (!waIds.has(gid)) {
-        if (row.getCell(colMap.status).value === 'active') {
-          row.getCell(colMap.status).value = 'inactive';
-          inactive++;
-        }
-      }
+    for (const g of groups) {
+      if (existing[g.id]) continue;
+      ws.addRow([g.id, g.name, '', 'active', g.memberCount, now]);
+      added++;
     }
 
     await wb.xlsx.writeFile(this.filePath);

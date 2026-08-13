@@ -104,3 +104,35 @@ test('createRegistry returns ExcelRegistry for excel backend', () => {
 test('createRegistry throws for unknown backend', () => {
   assert.throws(() => createRegistry({ registry_backend: 'csv' }), /Unknown registry_backend/);
 });
+
+test('syncGroups compacts stray empty rows and appends new groups contiguously', async () => {
+  const f = tmpFile();
+  const reg = new ExcelRegistry(f);
+  await reg.syncGroups([
+    { id: 'g1@g.us', name: 'A', memberCount: 1 },
+    { id: 'g2@g.us', name: 'B', memberCount: 1 }
+  ]);
+
+  const ExcelJS = require('exceljs');
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.readFile(f);
+  const ws = wb.getWorksheet('Groups');
+  ws.getRow(100); // inflate spared rowCount like an Excel-edit artifact
+  await wb.xlsx.writeFile(f);
+
+  const r = await reg.syncGroups([
+    { id: 'g1@g.us', name: 'A', memberCount: 1 },
+    { id: 'g2@g.us', name: 'B', memberCount: 1 },
+    { id: 'g3@g.us', name: 'C', memberCount: 1 }
+  ]);
+  assert.strictEqual(r.added, 1);
+
+  const wb2 = new ExcelJS.Workbook();
+  await wb2.xlsx.readFile(f);
+  const ws2 = wb2.getWorksheet('Groups');
+  assert.strictEqual(ws2.actualRowCount, 4);
+  assert.strictEqual(ws2.rowCount, 4);
+  assert.strictEqual(ws2.getRow(2).getCell(1).value, 'g1@g.us');
+  assert.strictEqual(ws2.getRow(3).getCell(1).value, 'g2@g.us');
+  assert.strictEqual(ws2.getRow(4).getCell(1).value, 'g3@g.us');
+});
