@@ -13,8 +13,14 @@
   "dependencies": {
     "@hapi/boom": "^10.0.1",
     "@whiskeysockets/baileys": "^7.0.0-rc14",
-    "better-sqlite3": "^11.3.0",
+    "better-sqlite3": "^12",
     "exceljs": "^4.4.0",
     "qrcode-terminal": "^0.12.0"
+  },
+  "trustedDependencies": [
+    "better-sqlite3"
+  ],
+  "allowScripts": {
+    "better-sqlite3": true
   }
 }

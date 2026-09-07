@@ -4,7 +4,8 @@ Bot WhatsApp untuk mengirim broadcast pesan ke grup secara otomatis berdasarkan 
 
 ## Prasyarat
 
-- Node.js versi 18 atau lebih baru
+- Node.js versi 18 atau lebih baru (runtime bot)
+- [Bun](https://bun.sh) versi 1.1+ (package manager) — `better-sqlite3` memakai prebuilt binary; python3/make/g++ hanya diperlukan sebagai fallback bila prebuilt tidak tersedia untuk versi Node Anda
 - WhatsApp aktif di ponsel Anda (untuk scan QR pertama kali)
 - Windows / macOS / Linux
 
@@ -12,7 +13,7 @@ Bot WhatsApp untuk mengirim broadcast pesan ke grup secara otomatis berdasarkan 
 
 1. Install dependency:
    ```
-   npm install
+   bun install
    ```
 2. Salin config template:
    ```
@@ -24,14 +25,14 @@ Bot WhatsApp untuk mengirim broadcast pesan ke grup secara otomatis berdasarkan 
    - Field lain biarkan default.
 4. Jalankan bot:
    ```
-   npm start
+   bun run start
    ```
 5. QR code akan muncul di terminal. Buka WhatsApp di ponsel → Menu → Perangkat Tertaut → Tautkan perangkat → scan QR. Session tersimpan di folder `auth_info_baileys/`.
 6. Setelah "Client is ready." muncul, kirim `!sync` dari WhatsApp Anda (ke akun sendiri / chat apa pun). Bot akan membuat file `data/groups.xlsx` berisi semua grup Anda.
 
 ## Menjalankan Bot
 
-- Start: `npm start`
+- Start: `bun run start`
 - Stop aman: tekan `Ctrl+C`. Jika sedang broadcast, gunakan `!abort` setelah restart agar tidak melanjutkan, atau biarkan `!resume` untuk melanjutkan.
 - Session tersimpan di `auth_info_baileys/` — Anda tidak perlu scan QR ulang kecuali session kedaluwarsa.
 
@@ -113,7 +114,7 @@ Struktur kolom Excel (`data/groups.xlsx`, sheet "Groups"):
 ### Resume Jika Bot Mati Tengah Broadcast
 
 Jika bot berhenti (crash / Ctrl+C / mati listrik) di tengah broadcast:
-1. Jalankan `npm start` lagi.
+1. Jalankan `bun run start` lagi.
 2. Setelah siap, bot mengirim notifikasi ke Anda:
    ```
    Ditemukan broadcast tertunda tag "ai" (8/15 terkirim). Reply !resume untuk lanjut, !abort untuk batal.
@@ -125,7 +126,7 @@ Jika bot berhenti (crash / Ctrl+C / mati listrik) di tengah broadcast:
 ```
 wa-broadcast/
 ├── src/              kode bot
-├── test/             unit test (jalankan dengan npm test)
+├── test/             unit test (jalankan dengan bun run test)
 ├── data/             runtime: groups.xlsx, groups-cache.json, broadcast.db, media/ (tidak di-commit)
 ├── auth_info_baileys/  session WhatsApp (tidak di-commit)
 ├── config.json       config Anda (tidak di-commit)
