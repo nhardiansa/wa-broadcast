@@ -52,3 +52,32 @@ test('silentLogger swallows every baileys log level', () => {
   }
   assert.strictEqual(l.child(), l);
 });
+
+test('installConsoleFilter drops libsignal session dumps only', () => {
+  const printed = [];
+  const fake = {
+    info: (...args) => printed.push(args),
+    warn: (...args) => printed.push(args),
+    error: (...args) => printed.push(args)
+  };
+  logger.installConsoleFilter(fake);
+
+  fake.info('Closing session:', { rootKey: 'rahasia' });
+  fake.info('Opening session:', { rootKey: 'rahasia' });
+  fake.warn('Session already closed', { rootKey: 'rahasia' });
+  fake.info('Removing old closed session:', { rootKey: 'rahasia' });
+  fake.info('Pesan biasa');
+  fake.error('Failed to decrypt message with any known session...');
+
+  assert.deepStrictEqual(printed, [['Pesan biasa'], ['Failed to decrypt message with any known session...']]);
+});
+
+test('installConsoleFilter is idempotent', () => {
+  const calls = [];
+  const fake = { info: (...a) => calls.push(a), warn: (...a) => calls.push(a), error: () => {} };
+  logger.installConsoleFilter(fake);
+  logger.installConsoleFilter(fake);
+  fake.info('Closing session:', {});
+  fake.info('halo');
+  assert.deepStrictEqual(calls, [['halo']]);
+});

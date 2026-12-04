@@ -139,6 +139,7 @@ wa-broadcast/
 - **QR tidak muncul**: pastikan terminal mendukung ANSI. Coba terminal lain (Windows Terminal / cmd / PowerShell).
 - **Log `Disconnected (kode 405)` berulang, QR tidak pernah muncul**: versi WhatsApp Web yang dikirim bot ditolak WhatsApp. Perbarui library: `bun add @whiskeysockets/baileys@latest`, lalu jalankan ulang.
 - **Ingin detail error**: terminal hanya menampilkan ringkasan satu baris. Detail lengkap (waktu, tahap, stack trace) ditulis ke `bot.err.log` di folder proyek, hanya saat ada kegagalan. File ini diputar ke `bot.err.log.1` bila melewati 512 KB dan tidak berisi nomor telepon atau isi pesan. Hapus kapan saja.
+- **Dump `Closing session: SessionEntry {...}`**: log internal libsignal yang memuat kunci sesi; sudah disaring otomatis dan tidak akan muncul lagi.
 - **`!sync` gagal: file terkunci**: tutup `data/groups.xlsx` di Excel lalu jalankan `!sync` lagi.
 - **Beberapa grup gagal menerima**: Anda mungkin sudah keluar dari grup, atau grup sudah dihapus. Tercatat sebagai `failed` dalam ringkasan.
 - **Session kedaluwarsa / diminta scan QR lagi**: normal jika WhatsApp memutus perangkat tertaut. Hapus folder `auth_info_baileys/` lalu scan ulang QR.

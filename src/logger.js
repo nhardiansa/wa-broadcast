@@ -73,4 +73,26 @@ function silentLogger() {
   };
 }
 
-module.exports = { log, error, redact, silentLogger, setLogFile, getLogFile };
+// libsignal menulis dump SessionEntry (termasuk kunci privat) langsung ke console.
+const SESSION_DUMP_PREFIXES = [
+  'Closing session:',
+  'Opening session:',
+  'Removing old closed session:',
+  'Session already closed',
+  'Session already open',
+  'Migrating session to:'
+];
+
+function installConsoleFilter(target = console) {
+  if (target.__sessionFilterInstalled) return;
+  target.__sessionFilterInstalled = true;
+  for (const method of ['info', 'warn']) {
+    const original = target[method].bind(target);
+    target[method] = (...args) => {
+      if (typeof args[0] === 'string' && SESSION_DUMP_PREFIXES.some(p => args[0].startsWith(p))) return;
+      original(...args);
+    };
+  }
+}
+
+module.exports = { log, error, redact, silentLogger, setLogFile, getLogFile, installConsoleFilter };

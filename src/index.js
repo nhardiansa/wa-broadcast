@@ -17,6 +17,8 @@ const { handleHelp, handleGroupTags } = require('./commands/help');
 const { notifyInterrupted } = require('./broadcast/resume');
 const logger = require('./logger');
 
+logger.installConsoleFilter();
+
 const configPath = path.join(__dirname, '..', 'config.json');
 const config = loadConfig(configPath);
 const registry = createRegistry(config);
