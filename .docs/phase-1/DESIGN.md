@@ -1,7 +1,7 @@
 # Technical Design Document
 ## WA Broadcast Bot — Phase 1
 
-**Version:** 1.0
+**Version:** 1.2
 **Last Updated:** 4 Desember 2026
 **Status:** Draft
 **Menyertai:** [PRD.md](PRD.md) v1.0
@@ -11,6 +11,8 @@
 | Version | Date | Changes |
 |---------|------|---------|
 | 1.0 | 4 Des 2026 | Draft awal. Baseline arsitektur bot, ERD SQLite + spreadsheet, kontrak `!sync` dan `!bcp`, integrasi pipeline broadcast yang sudah ada, strategi test dan migrasi |
+| 1.1 | 4 Des 2026 | Diagram System Architecture diganti dari ASCII ke Mermaid flowchart |
+| 1.2 | 4 Des 2026 | Keputusan terbuka ditetapkan: gate clearDelivery, tanpa batas penerima, tanpa !bclist |
 
 > **Catatan ruang lingkup dokumen:** Dokumen ini menjelaskan **keputusan teknis dan kontrak data**. Perilaku produk ada di `PRD.md`; urutan pekerjaan dan checklist ada di `TASKS.md`. Bagian baseline mendokumentasikan sistem yang sudah berjalan agar keputusan baru dinilai terhadap kondisi nyata, bukan asumsi.
 
@@ -51,35 +53,26 @@
 
 ### High-Level
 
-```
-┌──────────────────────────────────────────────────────────────┐
-│                       WhatsApp (Owner)                        │
-│   chat pribadi: perintah !sync / !bcp / !yes / !resume ...    │
-└───────────────────────────┬──────────────────────────────────┘
-                            │ Baileys (multi-device)
-                            ▼
-┌──────────────────────────────────────────────────────────────┐
-│                     src/index.js (router)                     │
-│   isOwner → parseCommand → switch(handler)                    │
-└───────┬───────────────────────────────┬──────────────────────┘
-        │                               │
-        ▼                               ▼
-┌──────────────────┐          ┌──────────────────────────────┐
-│ Group Registry   │          │ Contacts Registry (baru)      │
-│ excel / sheets   │          │ excel / sheets                │
-│  !sync, !grouptags│         │  !sync, snapshot lokal        │
-└────────┬─────────┘          └──────────────┬───────────────┘
-         │                                   │
-         ▼                                   ▼
-┌──────────────────────────────────────────────────────────────┐
-│                    Broadcast Pipeline                         │
-│  PlanStore → handleYes → runBroadcast → sendOne               │
-│  PlanStore → handleResume / handleAbort                       │
-└───────────┬───────────────────────────────┬──────────────────┘
-            │                               │
-            ▼                               ▼
-     SQLite broadcast.db           DeliveryStatusWriter
-     broadcasts / items            (spreadsheet write-back)
+```mermaid
+flowchart TD
+    Owner["Owner via WhatsApp<br/>perintah dari chat pribadi"] -->|"perintah"| Router["Router<br/>src/index.js"]
+    Router -->|"!sync"| Sync["Sync Hub<br/>grup + personal"]
+    Sync --> GroupRegistry["Group Registry<br/>existing"]
+    Sync --> ContactsRegistry["Contacts Registry<br/>baru"]
+    GroupRegistry --> RegistryFile["Excel / Google Sheets"]
+    ContactsRegistry --> RegistryFile
+    ContactsRegistry -->|"hasil normalisasi"| Snapshot["Contacts Snapshot<br/>rows + revision"]
+    Router -->|"!broadcast"| Preview["Pratinjau + PlanStore"]
+    Router -->|"!bcp"| Preview
+    GroupRegistry -->|"daftar grup per tag"| Preview
+    Snapshot -->|"daftar kontak"| Preview
+    Preview -->|"!yes"| Engine["Broadcast Engine<br/>jeda + progres"]
+    Router -->|"!resume / !abort"| Engine
+    Engine --> Sender["Sender<br/>teks / gambar / dokumen"]
+    Sender --> Recipients["Penerima WhatsApp"]
+    Engine --> DB["SQLite<br/>broadcasts + items"]
+    Engine -->|"onItemDone"| Status["Delivery Status Writer"]
+    Status --> ContactsRegistry
 ```
 
 ### Lapisan
@@ -577,7 +570,7 @@ Test memakai `node --test` (pola existing). Semua test baru harus bisa jalan tan
 
 ---
 
-## Known Limitations & Open Questions
+## Known Limitations & Decisions
 
 **Batasan yang diterima:**
 
@@ -588,8 +581,8 @@ Test memakai `node --test` (pola existing). Semua test baru harus bisa jalan tan
 - **Satu broadcast personal aktif** pada satu waktu; broadcast grup yang sedang berjalan juga memblokir `!bcp` baru.
 - **Tanpa retry otomatis** untuk `❌`, sesuai PRD.
 
-**Pertanyaan terbuka:**
+**Keputusan yang sudah ditetapkan (4 Desember 2026):**
 
-1. Apakah keputusan "jangan mulai bila `clearDelivery` gagal" disetujui? Risikonya: owner harus memperbaiki akses spreadsheet sebelum bisa broadcast.
-2. Batas jumlah penerima per broadcast personal? Usulan: tidak dibatasi di kode, tetapi pratinjau menampilkan estimasi waktu agar owner sadar.
-3. Apakah perlu perintah `!bctags`-anolog untuk melihat isi snapshot (`!bclist`)? Di luar scope PRD saat ini.
+1. **Broadcast tidak dimulai bila pengosongan status lama gagal.** Jika `clearDelivery` gagal, `!yes` dibatalkan dengan pesan kesalahan; owner memperbaiki akses spreadsheet lalu mengulang konfirmasi.
+2. **Tanpa batas jumlah penerima.** Tidak ada batas keras di kode; pratinjau menampilkan jumlah total dan estimasi durasi agar owner menilai sendiri.
+3. **`!bclist` tidak termasuk Phase 1.** Melihat isi snapshot cukup lewat pratinjau `!bcp`. Perintah tambahan ditunda ke fase berikutnya.
