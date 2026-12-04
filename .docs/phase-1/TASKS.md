@@ -196,29 +196,33 @@ Aturan: bug fix dan perubahan kecil boleh langsung dikerjakan tanpa tahap spesif
 
 ## 7. Pengujian Manual
 
-- [ ] Siapkan tab `Personal Broadcast Contacts` dengan kolom benar dan beberapa nomor uji.
-- [ ] `!sync` menampilkan laporan grup + personal.
-- [ ] `!bcp` dari chat pribadi menampilkan pratinjau yang benar.
+- [x] Siapkan tab `Personal Broadcast Contacts` dengan kolom benar dan beberapa nomor uji.
+- [x] `!sync` menampilkan laporan grup + personal.
+- [x] `!bcp` dari chat pribadi menampilkan pratinjau yang benar.
 - [ ] `!bcp` dari grup ditolak.
-- [ ] `!yes` mengirim berurutan dengan jeda, status `✅` muncul di spreadsheet.
+- [x] `!yes` mengirim berurutan dengan jeda, status `✅` muncul di spreadsheet.
 - [ ] Nomor gagal ditandai `❌`; ringkasan menyebut jumlah gagal.
 - [ ] Edit tab lalu `!sync` → pratinjau lama tidak bisa dikonfirmasi.
-- [ ] Hapus satu baris setelah pratinjau → status untuk nomor lain tetap ditulis ke baris yang benar.
+- [x] Hapus satu baris setelah pratinjau → status untuk nomor lain tetap ditulis ke baris yang benar.
 - [ ] Kunci file Excel / putus akses Sheets saat pengiriman → peringatan write-back muncul, status SQLite tetap benar, tidak ada kirim ulang.
 - [ ] Matikan bot di tengah broadcast → start ulang → notifikasi → `!resume` melanjutkan sisa item.
 - [ ] `!abort` menghentikan pengiriman berikutnya dan menandai sisa item.
 - [ ] Broadcast grup lama tetap berjalan normal (regresi).
 
+**Catatan §7 (4 Des 2026):** Owner menyatakan kebutuhan fitur sudah terpenuhi dengan uji yang dicentang di atas. Butir yang masih kosong (penolakan dari grup, penandaan `❌`, pembatalan pratinjau saat revisi berubah, kegagalan write-back, resume/abort setelah bot mati, regresi grup) **ditunda** atas keputusan owner dan belum diverifikasi di WhatsApp sungguhan. Perilaku tersebut sudah ditutup unit test, tetapi bukan pengganti uji manual.
+
 ---
 
 ## 8. Quality Gates
 
-- [ ] `bun run test` (atau `npm test`) hijau, termasuk seluruh test lama.
+- [x] `bun run test` (atau `npm test`) hijau, termasuk seluruh test lama.
 - [ ] Tidak ada nomor telepon nyata atau secret di test, log, atau commit.
-- [ ] README diperbarui: perintah `!bcp`, tab dan kolom personal, `status_delivery`, config baru.
-- [ ] `config.example.json` dan dokumentasi konfigurasi selaras.
+- [x] README diperbarui: perintah `!bcp`, tab dan kolom personal, `status_delivery`, config baru.
+- [x] `config.example.json` dan dokumentasi konfigurasi selaras.
 - [ ] Smoke test pada backend `excel` dan `sheets`.
-- [ ] Review akhir diff: tidak ada perubahan tak sengaja pada alur grup.
+- [x] Review akhir diff: tidak ada perubahan tak sengaja pada alur grup.
+
+**Catatan §8 (4 Des 2026):** README dan tabel referensi `config.json` diperbarui untuk `!bcp`; `config.example.json` sudah memuat `contacts_cache_file` dan `contacts_sheet_name` sehingga tidak perlu diubah. Review diff: `src/broadcast/sender.js` dan `src/registry/excel.js` tidak tersentuh, `src/commands/broadcast.js` hanya menambah ekspor helper. Smoke test backend `excel` dan `sheets` belum dijalankan sebagai satu rangkaian; `sheets` pernah diuji baca/sync langsung ke spreadsheet, `excel` baru lewat unit test. Butir nomor/secret belum dicentang: `test/auth.test.js`, `test/lidmap.test.js`, dan `test/wa-utils.test.js` memakai nomor `6280000000001` yang tampak seperti nomor nyata dan berasal dari sebelum Phase 1 — perlu diganti nomor fiktif bila owner setuju.
 
 ---
 

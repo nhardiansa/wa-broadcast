@@ -1,6 +1,6 @@
 # WA Broadcast Bot
 
-Bot WhatsApp untuk mengirim broadcast pesan ke grup secara otomatis berdasarkan tag. Berjalan di komputer Anda menggunakan akun WhatsApp Anda sendiri, via protokol WhatsApp Multi-Device (Baileys) — **tanpa browser/Chrome**.
+Bot WhatsApp untuk mengirim broadcast pesan ke **grup** (berdasarkan tag) maupun ke **daftar nomor personal**. Berjalan di komputer Anda menggunakan akun WhatsApp Anda sendiri, via protokol WhatsApp Multi-Device (Baileys) — **tanpa browser/Chrome**.
 
 ## Prasyarat
 
@@ -28,7 +28,26 @@ Bot WhatsApp untuk mengirim broadcast pesan ke grup secara otomatis berdasarkan 
    bun run start
    ```
 5. QR code akan muncul di terminal. Buka WhatsApp di ponsel → Menu → Perangkat Tertaut → Tautkan perangkat → scan QR. Session tersimpan di folder `auth_info_baileys/`.
-6. Setelah "Client is ready." muncul, kirim `!sync` dari WhatsApp Anda (ke akun sendiri / chat apa pun). Bot akan membuat file `data/groups.xlsx` berisi semua grup Anda.
+6. Setelah muncul `WhatsApp terhubung. Bot siap menerima perintah.`, kirim `!sync` dari WhatsApp Anda (ke akun sendiri / chat apa pun). Bot akan membuat file `data/groups.xlsx` berisi semua grup Anda.
+
+Selama berjalan normal, terminal hanya menampilkan beberapa baris status. Jika ada yang gagal, detailnya ditulis ke `bot.err.log` (lihat [Troubleshooting](#troubleshooting)).
+
+### Referensi `config.json`
+
+| Field | Wajib | Keterangan |
+|---|---|---|
+| `owner_number` | ya | Nomor yang boleh memberi perintah, format `628xxx@c.us` |
+| `registry_backend` | ya | `"excel"` (file lokal) atau `"sheets"` (Google Sheets) |
+| `groups_file` | ya untuk `excel` | Path file Excel data grup; tab kontak personal juga di file ini |
+| `delay_min_sec`, `delay_max_sec` | ya | Jeda acak antar penerima, dalam detik |
+| `db_path` | ya | Lokasi database SQLite riwayat broadcast |
+| `media_dir` | ya | Folder cache media yang diunduh dari pesan konten |
+| `sheets_webapp_url`, `sheets_secret` | ya untuk `sheets` | URL Web App dan secret Apps Script |
+| `groups_cache_file` | ya untuk `sheets` | Cache grup lokal agar `!broadcast` jalan tanpa internet |
+| `contacts_cache_file` | tidak | Default `data/contacts-cache.json`; cache daftar kontak personal |
+| `contacts_sheet_name` | tidak | Default `Personal Broadcast Contacts`; nama tab kontak |
+
+`config.json` lama tetap valid tanpa field kontak — default dipakai otomatis.
 
 ## Menjalankan Bot
 
@@ -52,7 +71,7 @@ Cara trigger (salah satu, keduanya didukung):
 - Dari **WA #1**: chat ke WA #2, kirim perintah. Bot balas ke chat WA #1↔WA #2.
 - Dari **WA #2** (self-chat "Pesan ke diri sendiri"): kirim perintah. Bot balas di self-chat WA #2.
 
-Catatan: WhatsApp versi baru menyamarkan chat antar-akun dan self-chat dengan Linked ID (`@lid`), bukan nomor `@c.us`. Bot sudah menangani ini — `isOwner` resolve `@lid` ke nomor asli via contact lookup.
+Catatan: WhatsApp versi baru menyamarkan chat antar-akun dan self-chat dengan Linked ID (`@lid`), bukan nomor `@c.us`. Bot sudah menangani ini: pengenal `@lid` dipetakan ke nomor asli lewat file sesi, sehingga perintah owner tetap dikenali dan `!bcp` tetap hanya menerima chat pribadi yang benar.
 
 ## Berinteraksi dengan Bot
 
@@ -62,8 +81,9 @@ Hanya nomor `owner_number` di config (atau Akun Broadcast sendiri via self-chat)
 
 | Perintah | Bentuk | Fungsi |
 |---|---|---|
-| `!sync` | pesan biasa | Tarik semua grup terbaru ke Excel |
+| `!sync` | pesan biasa | Tarik semua grup **dan** daftar kontak personal terbaru |
 | `!broadcast !<tag>` | reply pesan konten | Buat rencana broadcast ke grup ber-tag `<tag>` |
+| `!bcp` | reply pesan konten, dari chat pribadi | Buat rencana broadcast ke daftar kontak personal |
 | `!yes` | reply pesan rencana | Konfirmasi & mulai kirim |
 | `!cancel` | reply pesan rencana | Batalkan rencana |
 | `!resume` | pesan biasa | Lanjutkan broadcast tertunda |
@@ -98,13 +118,65 @@ Hanya nomor `owner_number` di config (atau Akun Broadcast sendiri via self-chat)
    Selesai: 13 terkirim, 2 gagal.
    ```
 
+### Broadcast ke Personal (`!bcp`)
+
+Berbeda dari `!broadcast` yang memakai tag grup, `!bcp` mengirim ke daftar nomor di tab kontak personal.
+
+**Sekali saja — siapkan tab kontak:**
+
+- Backend `excel`: buka `data/groups.xlsx`, tambahkan worksheet bernama `Personal Broadcast Contacts`. Worksheet **tidak dibuat otomatis**; bot hanya membaca dan mengisi kolom status. Jika file belum ada, jalankan `!sync` sekali dulu.
+- Backend `sheets`: tambahkan tab bernama sama di spreadsheet Anda (lihat [Tab `Personal Broadcast Contacts`](#tab-personal-broadcast-contacts-broadcast-personal)).
+
+Header baris pertama, persis:
+
+| `contact_number` | `contact_name` | `status_delivery` |
+|---|---|---|
+| `081234567890` | Budi | |
+| `628123456791` | Sari | |
+
+- `contact_number` wajib. Format bebas: `0812…`, `812…`, `62812…`, atau `+62812…` — semuanya dibaca sebagai nomor yang sama.
+- `contact_name` opsional; bila kosong, pratinjau menampilkan nomornya saja.
+- `status_delivery` diisi bot: `✅` terkirim, `❌` gagal. Biarkan kosong saat menyiapkan data.
+- Format kolom nomor sebagai **Plain text** agar awalan `0` tidak hilang. Kolom tambahan di kanan tidak disentuh bot.
+- Nomor duplikat dihitung sekali (baris pertama dipakai); nomor tidak valid dilaporkan dan dilewati.
+
+**Alur:**
+
+1. Kirim `!sync`. Laporan memuat dua baris: grup dan personal, misalnya `Personal: 12 dimuat, 1 duplikat, 0 nomor tidak valid.`
+2. Kirim pesan konten, lalu balas pesan itu dengan `!bcp`.
+3. Bot mengirim pratinjau **hanya di chat pribadi** (self-chat akun broadcast atau DM owner–bot):
+   ```
+   Rencana broadcast personal — 12 penerima (sync: 4 Des 2026 14:03)
+   Dilewati: 1 duplikat, 0 nomor tidak valid.
+
+   1. Budi — 6281234567890
+   2. 628123456791
+   ...
+   Perkiraan waktu: 10-20 menit.
+
+   Reply !yes untuk kirim, !cancel untuk batal.
+   ```
+   Daftar panjang dipecah menjadi beberapa pesan (`bagian 1/2`, `bagian 2/2`). Semua penerima ditampilkan, tidak ada yang dipotong.
+4. Balas **pesan pratinjau terakhir** dengan `!yes`. Balasan ke bagian lain ditolak dan diarahkan ke bagian terakhir.
+5. Bot mengosongkan `status_delivery` lama, lalu mengirim berurutan dengan jeda yang sama seperti grup. Setelah selesai, ringkasan menyebut jumlah terkirim dan gagal.
+
+**Yang perlu diketahui:**
+
+- Pratinjau memakai hasil `!sync` terakhir. Jika daftar diubah lalu `!sync` dijalankan lagi, pratinjau lama tidak bisa dikonfirmasi — buat `!bcp` baru.
+- Jika `!sync` personal gagal, pratinjau ditolak sampai sync berhasil.
+- Jika pengosongan status lama gagal, broadcast **tidak dimulai**, agar `✅` lama tidak disangka hasil baru.
+- Jika status gagal ditulis ke spreadsheet (mis. file Excel terkunci), pengiriman tetap jalan. Database tetap benar dan ringkasan menampilkan peringatan.
+- Hanya satu broadcast boleh berjalan. Konfirmasi baru ditolak selama masih ada broadcast yang belum selesai.
+- Hasil kirim yang tidak diketahui (bot mati tepat setelah mengirim) dibiarkan kosong dan **tidak dikirim ulang** oleh `!resume`.
+
 ### Mengelola Grup & Tag
 
-- `!sync` menarik semua grup terbaru dari WhatsApp ke `data/groups.xlsx`. Bot menulis: `group_id`, `group_name`, `status`, `member_count`, `last_synced`.
+- `!sync` menarik semua grup terbaru dari WhatsApp ke `data/groups.xlsx`, sekaligus membaca daftar kontak personal (laporan ditampilkan terpisah). Bot menulis: `group_id`, `group_name`, `status`, `member_count`, `last_synced`.
 - Anda mengisi kolom `tag` secara manual di Excel (buka file, isi per grup). Multi-tag dipisah koma, contoh: `ai,webinar`.
 - Grup baru: jalankan `!sync`, grup baru muncul sebagai baris baru dengan tag kosong, lalu Anda isi tag-nya.
 - Grup di-rename: `!sync` memperbarui `group_name`, tag Anda tetap utuh.
 - Grup yang Anda tinggal: `!sync` menandai `status=inactive`, tidak ikut broadcast.
+- Jika sync grup gagal tetapi sync personal berhasil (atau sebaliknya), tahap yang berhasil tetap tersimpan dan laporannya menyebut tahap mana yang gagal.
 
 Struktur kolom Excel (`data/groups.xlsx`, sheet "Groups"):
 
@@ -113,13 +185,16 @@ Struktur kolom Excel (`data/groups.xlsx`, sheet "Groups"):
 
 ### Resume Jika Bot Mati Tengah Broadcast
 
-Jika bot berhenti (crash / Ctrl+C / mati listrik) di tengah broadcast:
+Jika bot berhenti (crash / Ctrl+C / mati listrik) di tengah broadcast, baik grup maupun personal:
 1. Jalankan `bun run start` lagi.
 2. Setelah siap, bot mengirim notifikasi ke Anda:
    ```
-   Ditemukan broadcast tertunda tag "ai" (8/15 terkirim). Reply !resume untuk lanjut, !abort untuk batal.
+   Ditemukan broadcast tertunda tag "ai" (8/15 terkirim). Sisa 7 belum diproses. Reply !resume untuk lanjut, !abort untuk batal.
    ```
-3. Kirim `!resume` untuk melanjutkan dari grup yang belum terkirim, atau `!abort` untuk membatalkan.
+   Untuk broadcast personal, pesannya menyebut `personal` dan hanya dikirim ke chat pribadi owner.
+3. Kirim `!resume` untuk melanjutkan dari penerima yang belum dicoba, atau `!abort` untuk menghentikan sisanya.
+
+`!resume` hanya memproses penerima yang belum dicoba. Penerima yang hasilnya tidak diketahui dilaporkan dan tidak dikirim ulang otomatis. `!abort` menghentikan pengiriman berikutnya, tetapi pesan yang sedang dalam perjalanan tidak bisa ditarik.
 
 ## Struktur File & Folder
 
@@ -127,12 +202,15 @@ Jika bot berhenti (crash / Ctrl+C / mati listrik) di tengah broadcast:
 wa-broadcast/
 ├── src/              kode bot
 ├── test/             unit test (jalankan dengan bun run test)
-├── data/             runtime: groups.xlsx, groups-cache.json, broadcast.db, media/ (tidak di-commit)
+├── data/             runtime: groups.xlsx, groups-cache.json, contacts-cache.json, broadcast.db, media/ (tidak di-commit)
 ├── auth_info_baileys/  session WhatsApp (tidak di-commit)
 ├── config.json       config Anda (tidak di-commit)
 ├── config.example.json  template config
+├── bot.err.log       detail error, dibuat hanya saat ada kegagalan (tidak di-commit)
 └── package.json
 ```
+
+`contacts-cache.json` adalah salinan daftar kontak personal hasil `!sync` terakhir. Jangan diedit manual — perubahan akan tertimpa pada `!sync` berikutnya.
 
 ## Troubleshooting
 
@@ -144,6 +222,12 @@ wa-broadcast/
 - **Beberapa grup gagal menerima**: Anda mungkin sudah keluar dari grup, atau grup sudah dihapus. Tercatat sebagai `failed` dalam ringkasan.
 - **Session kedaluwarsa / diminta scan QR lagi**: normal jika WhatsApp memutus perangkat tertaut. Hapus folder `auth_info_baileys/` lalu scan ulang QR.
 - **Bot tidak merespons perintah**: pastikan `owner_number` di `config.json` benar (format `628xxx@c.us`) dan perintah dikirim dari nomor tersebut.
+- **`!bcp hanya bisa dipakai dari chat pribadi`**: kirim dari self-chat akun broadcast atau DM owner–bot, bukan dari grup atau chat dengan nomor lain.
+- **`Belum ada daftar personal. Jalankan !sync dulu.`**: tab kontak belum ada atau belum pernah disinkronkan. Buat tabnya (lihat bagian `!bcp`), lalu jalankan `!sync`.
+- **`Daftar personal ditandai kedaluwarsa…`**: sync personal terakhir gagal. Perbaiki penyebabnya (tab hilang, file terkunci, akses Sheets), lalu `!sync` lagi.
+- **`Daftar personal kosong`**: tab kontak ada tetapi belum berisi nomor valid. Isi `contact_number` lalu `!sync`.
+- **`Daftar personal berubah. Jalankan !sync lalu buat !bcp baru.`**: daftar nomor berubah setelah pratinjau dibuat. Ini pengaman; buat pratinjau baru.
+- **`status_delivery` tidak terisi**: pengiriman tetap berjalan, tetapi penulisan ke spreadsheet gagal. Cek `bot.err.log` dan ringkasan akhir. Status di database tetap benar; jalankan `!sync` untuk menyegarkan daftar.
 
 ## Migrasi Excel -> Google Sheets (backend "sheets")
 
@@ -213,10 +297,13 @@ Untuk fitur `!bcp`, buat satu tab baru di spreadsheet yang sama. Tab ini **tidak
    | `081234567890` | Budi | |
    | `628123456791` | Sari | |
 
-3. Biarkan kolom `status_delivery` kosong; bot mengisinya saat broadcast.
+3. Biarkan kolom `status_delivery` kosong; bot mengisinya dengan `✅`/`❌` saat broadcast.
 4. Format kolom `contact_number` sebagai **Plain text** agar awalan `0` tidak hilang. Kolom tambahan di kanan boleh ditambahkan — bot tidak mengubahnya.
+5. Jalankan `!sync`, lalu pakai `!bcp` seperti dijelaskan di [Broadcast ke Personal](#broadcast-ke-personal-bcp).
 
 Tab `Groups` tidak perlu diubah.
+
+> Taruh tab kontak di Google Sheets, **bukan** di `data/groups.xlsx`. File lokal itu hanya backup read-only yang ditulis ulang (datar) setiap `!sync`, sehingga tab tambahan di dalamnya akan hilang.
 
 ### Action Apps Script untuk kontak personal
 
@@ -234,9 +321,9 @@ Pencocokan nomor memakai normalisasi yang sama dengan bot, sehingga `0812…`, `
 
 ### Alur harian (setelah setup)
 
-1. Edit kolom `tag` langsung di Google Sheets (browser/HP).
-2. Kirim `!sync` → bot merges roster WA ke Sheets (nama/status/count terbaru, tag Anda utuh) dan refresh cache lokal.
-3. Kirim `!broadcast !<tag>` → bot baca cache lokal (bisa jalan tanpa internet) → rencana → `!yes`.
+1. Edit kolom `tag` grup dan daftar nomor di Google Sheets (browser/HP).
+2. Kirim `!sync` → bot merges roster WA ke Sheets (nama/status/count terbaru, tag Anda utuh), membaca tab kontak, lalu refresh cache lokal.
+3. Kirim `!broadcast !<tag>` untuk grup atau `!bcp` untuk daftar personal → bot baca cache lokal (bisa jalan tanpa internet) → rencana → `!yes`.
 
 `data/groups.xlsx` (jika diset) hanyalah backup read-only — **jangan edit di sana**, akan tertimpa tiap `!sync`. Edit tag di Google Sheets.
 
@@ -247,5 +334,6 @@ Pencocokan nomor memakai normalisasi yang sama dengan bot, sehingga `0812…`, `
 - **Perubahan `.gs` tidak berpengaruh** — Apps Script butuh **redeploy**: Deploy → **Manage deployments** → klik ikon edit (pensil) pada deployment → **Version: New version** → Deploy. Bukan sekadar Save.
 - **URL berubah saat redeploy** — gunakan **Manage deployments → edit deployment yang ada** (dengan memilih "New version") agar URL Web App tetap sama.
 - **Quota Apps Script** — cukup untuk pemakaian personal (~20.000 eksekusi/hari).
+- **`Sync personal gagal: tab "Personal Broadcast Contacts" belum ada`** — buat tabnya di spreadsheet sesuai langkah di atas, lalu `!sync` lagi.
 
 **Jika Anda mengubah `src/registry/sheets-appsscript.gs`:** redeploy Apps Script (lihat troubleshooting di atas) **dan** perbarui bagian README ini bila langkah setup berubah.
