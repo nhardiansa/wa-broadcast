@@ -130,16 +130,18 @@ Aturan: bug fix dan perubahan kecil boleh langsung dikerjakan tanpa tahap spesif
 
 ## 5. Perintah `!bcp`
 
-- [ ] Daftarkan `!bcp` di `src/commands/parser.js`.
-- [ ] Buat `src/commands/bcp.js` (`handleBcp`).
-- [ ] Izinkan hanya self-chat dan DM owner–bot; tolak grup dan DM dengan orang lain, termasuk pesan yang dikirim akun bot sendiri.
-- [ ] Wajib reply pesan konten (`getQuotedMsg`).
-- [ ] Tolak bila snapshot tidak ada, `stale`, atau kosong.
-- [ ] Buat plan `type: 'contact'` + `planMessageId` dari pesan pratinjau.
-- [ ] Format pratinjau: jumlah penerima, waktu sync, jumlah duplikat/nomor invalid, estimasi durasi, dan seluruh penerima valid. Pecah menjadi beberapa pesan bila perlu dengan nomor urut berkelanjutan.
-- [ ] Jadikan plan dapat dikonfirmasi hanya setelah seluruh bagian terkirim; `!yes` membalas bagian terakhir. Kegagalan satu bagian membatalkan plan.
-- [ ] Daftarkan `!bcp` di `!help`.
-- [ ] Test: grup dan DM yang salah, snapshot tidak ada/stale/kosong, tanpa reply, daftar panjang di beberapa pesan, kegagalan bagian pratinjau, dan konfirmasi bagian terakhir.
+- [x] Daftarkan `!bcp` di `src/commands/parser.js`.
+- [x] Buat `src/commands/bcp.js` (`handleBcp`).
+- [x] Izinkan hanya self-chat dan DM owner–bot; tolak grup dan DM dengan orang lain, termasuk pesan yang dikirim akun bot sendiri.
+- [x] Wajib reply pesan konten (`getQuotedMsg`).
+- [x] Tolak bila snapshot tidak ada, `stale`, atau kosong.
+- [x] Buat plan `type: 'contact'` + `planMessageId` dari pesan pratinjau.
+- [x] Format pratinjau: jumlah penerima, waktu sync, jumlah duplikat/nomor invalid, estimasi durasi, dan seluruh penerima valid. Pecah menjadi beberapa pesan bila perlu dengan nomor urut berkelanjutan.
+- [x] Jadikan plan dapat dikonfirmasi hanya setelah seluruh bagian terkirim; `!yes` membalas bagian terakhir. Kegagalan satu bagian membatalkan plan.
+- [x] Daftarkan `!bcp` di `!help`.
+- [x] Test: grup dan DM yang salah, snapshot tidak ada/stale/kosong, tanpa reply, daftar panjang di beberapa pesan, kegagalan bagian pratinjau, dan konfirmasi bagian terakhir.
+
+**Catatan §5 (4 Des 2026):** `isPrivateOwnerChat` ada di `src/auth.js` dan menerima self-chat lewat nomor (`sock.user.id`) maupun LID (`sock.user.lid`), serta DM owner yang JID-nya di-resolve lewat `lidMap`. Pratinjau dipecah dengan anggaran 2800 karakter per bagian agar header/footer tetap di bawah batas satu pesan; header `bagian i/n` hanya muncul bila lebih dari satu bagian, dan footer `!yes` hanya di bagian terakhir. `previewMessageIds` menyimpan semua id bagian; `planMessageId` hanya id bagian terakhir, sehingga `!yes` ke bagian lain diarahkan ke bagian terakhir lewat `PlanStore.findByPreviewMessageId`. Selama §6 belum ada, `handleYes` untuk plan kontak membalas bahwa konfirmasi personal belum tersedia (bukan crash); cabang itu diganti di §6. Test: 187 hijau.
 
 ---
 

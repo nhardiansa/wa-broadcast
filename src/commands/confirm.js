@@ -23,11 +23,19 @@ async function handleYes({ sock, msg, planStore, db, config, reply, sendFn, down
   const quotedId = quoted.key.id;
   const plan = planStore.getByPlanMessageId(quotedId);
   if (!plan) {
-    await reply('Tidak ada broadcast menunggu konfirmasi.');
+    const partial = planStore.findByPreviewMessageId(quotedId);
+    await reply(partial
+      ? 'Reply pesan pratinjau terakhir untuk konfirmasi.'
+      : 'Tidak ada broadcast menunggu konfirmasi.');
     return;
   }
   if (plan.status !== 'pending') {
     await reply('Rencana ini sudah tidak aktif.');
+    return;
+  }
+  if (plan.type === 'contact') {
+    // §6 mengganti cabang ini dengan validasi dan pengiriman personal.
+    await reply('Konfirmasi broadcast personal belum tersedia.');
     return;
   }
   planStore.confirm(plan.id);

@@ -34,6 +34,13 @@ class PlanStore {
     return null;
   }
 
+  findByPreviewMessageId(msgId) {
+    for (const p of this._plans.values()) {
+      if (Array.isArray(p.previewMessageIds) && p.previewMessageIds.includes(msgId)) return p;
+    }
+    return null;
+  }
+
   setPlanMessageId(id, msgId) {
     const p = this._plans.get(id);
     if (p) p.planMessageId = msgId;

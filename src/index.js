@@ -11,6 +11,7 @@ const { PlanStore } = require('./commands/plans');
 const { handleSync } = require('./commands/sync');
 const { handleMigrate } = require('./commands/migrate');
 const { handleBroadcast } = require('./commands/broadcast');
+const { handleBcp } = require('./commands/bcp');
 const { handleYes, handleCancel, handleResume, handleAbort } = require('./commands/confirm');
 const { handleHelp, handleGroupTags } = require('./commands/help');
 const { notifyInterrupted } = require('./broadcast/resume');
@@ -47,7 +48,7 @@ async function connect() {
           return sock.sendMessage(chatJid, { text: t }, { quoted: msg });
         };
 
-        const ctx = { sock, registry, contactsRegistry, db, config, msg, planStore, reply };
+        const ctx = { sock, registry, contactsRegistry, db, config, msg, planStore, reply, lidMap };
 
         switch (parsed.command) {
           case '!sync':
@@ -55,6 +56,9 @@ async function connect() {
             break;
           case '!broadcast':
             await handleBroadcast(ctx);
+            break;
+          case '!bcp':
+            await handleBcp(ctx);
             break;
           case '!yes':
             await handleYes(ctx);

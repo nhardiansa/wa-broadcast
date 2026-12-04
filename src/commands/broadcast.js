@@ -57,4 +57,4 @@ async function handleBroadcast({ sock, registry, msg, planStore, reply, config }
   planStore.setPlanMessageId(plan.id, sent.key.id);
 }
 
-module.exports = { handleBroadcast };
+module.exports = { handleBroadcast, formatDur, estimateRange };

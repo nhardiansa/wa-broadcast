@@ -6,6 +6,7 @@ function buildHelp(config) {
     '',
     `!sync — Tarik semua grup terbaru ke ${backendLabel(config)}`,
     '!broadcast !<tag> — (reply pesan konten) Buat rencana broadcast ke grup ber-tag',
+    '!bcp — (reply pesan konten, chat pribadi) Pratinjau broadcast ke daftar personal',
     '!yes — (reply pesan rencana) Konfirmasi & mulai kirim',
     '!cancel — (reply pesan rencana) Batalkan rencana',
     '!resume — Lanjutkan broadcast yang tertunda',
