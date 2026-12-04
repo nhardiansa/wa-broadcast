@@ -1,7 +1,7 @@
 const path = require('path');
 const { loadConfig } = require('./config');
 const { createClient, AUTH_DIR } = require('./client');
-const { createRegistry } = require('./registry');
+const { createRegistry, createContactsRegistry } = require('./registry');
 const { getDb } = require('./db');
 const { isOwner } = require('./auth');
 const { getBody, getSenderNumber } = require('./wa-utils');
@@ -18,6 +18,7 @@ const { notifyInterrupted } = require('./broadcast/resume');
 const configPath = path.join(__dirname, '..', 'config.json');
 const config = loadConfig(configPath);
 const registry = createRegistry(config);
+const contactsRegistry = createContactsRegistry(config);
 const db = getDb(path.join(__dirname, '..', config.db_path));
 const lidMap = loadLidMap(path.join(__dirname, '..', AUTH_DIR));
 
@@ -46,7 +47,7 @@ async function connect() {
           return sock.sendMessage(chatJid, { text: t }, { quoted: msg });
         };
 
-        const ctx = { sock, registry, db, config, msg, planStore, reply };
+        const ctx = { sock, registry, contactsRegistry, db, config, msg, planStore, reply };
 
         switch (parsed.command) {
           case '!sync':

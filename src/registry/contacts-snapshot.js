@@ -40,4 +40,13 @@ function write(cacheFile, { rows = [], invalid = [], stale = false, stats = null
   return data;
 }
 
-module.exports = { read, write, revisionOf };
+function markStale(cacheFile) {
+  const current = read(cacheFile);
+  if (!current) return null;
+  const data = { ...current, stale: true };
+  fs.mkdirSync(path.dirname(cacheFile), { recursive: true });
+  fs.writeFileSync(cacheFile, JSON.stringify(data, null, 2));
+  return data;
+}
+
+module.exports = { read, write, revisionOf, markStale };

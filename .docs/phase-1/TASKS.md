@@ -115,14 +115,16 @@ Aturan: bug fix dan perubahan kecil boleh langsung dikerjakan tanpa tahap spesif
 
 ## 4. Integrasi `!sync`
 
-- [ ] Buat `syncContacts` (baca → normalisasi → dedupe → invalid → revisi → snapshot).
-- [ ] Duplikat: baris pertama dipakai, nama pertama yang tidak kosong dipilih.
-- [ ] `handleSync` menjalankan tahap grup dan personal secara independen.
-- [ ] Kegagalan salah satu tahap tidak menggagalkan tahap lain.
-- [ ] Sync personal gagal → snapshot `stale: true`, `!bcp` ditolak, laporan menyebutkan alasannya.
-- [ ] Sync personal berhasil dan revisi berubah → seluruh plan kontak `pending` dibatalkan.
-- [ ] Laporan gabungan: baris grup dan baris personal terpisah, termasuk jumlah duplikat dan nomor tidak valid.
-- [ ] Test: grup sukses + personal gagal; grup gagal + personal sukses; keduanya gagal; revisi berubah membatalkan plan; revisi sama tidak membatalkan.
+- [x] Buat `syncContacts` (baca → normalisasi → dedupe → invalid → revisi → snapshot).
+- [x] Duplikat: baris pertama dipakai, nama pertama yang tidak kosong dipilih.
+- [x] `handleSync` menjalankan tahap grup dan personal secara independen.
+- [x] Kegagalan salah satu tahap tidak menggagalkan tahap lain.
+- [x] Sync personal gagal → snapshot `stale: true`, `!bcp` ditolak, laporan menyebutkan alasannya.
+- [x] Sync personal berhasil dan revisi berubah → seluruh plan kontak `pending` dibatalkan.
+- [x] Laporan gabungan: baris grup dan baris personal terpisah, termasuk jumlah duplikat dan nomor tidak valid.
+- [x] Test: grup sukses + personal gagal; grup gagal + personal sukses; keduanya gagal; revisi berubah membatalkan plan; revisi sama tidak membatalkan.
+
+**Catatan §4 (4 Des 2026):** `syncContacts` ada di `src/commands/sync.js` dan mengembalikan `{ rows, invalid, stats, revision, revisionChanged }`; `stats.total` menghitung baris berisi nomor (valid + duplikat + invalid). Tahap grup dan personal dijalankan berurutan tanpa saling membatalkan; `handleSync` membalas satu pesan gabungan berisi baris grup, baris personal, dan hingga 5 nomor tidak valid pertama. Sync personal gagal memanggil `markStale()` yang mempertahankan `rows`, `revision`, dan `synced_at` lama sambil menandai `stale: true`. Jika `contactsRegistry` tidak diberikan (mis. pemanggil lama/test lama), `handleSync` tetap memakai laporan satu baris seperti sebelumnya. Jeda retry dapat di-inject lewat `sleepFn` agar test cepat. Test: 173 hijau.
 
 ---
 
