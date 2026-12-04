@@ -1,9 +1,9 @@
 # Phase 1 Implementation Tasks
 
-Checklist implementasi **Broadcast ke Personal Chat (`!bcp`)**. Dokumen ini melengkapi [PRD.md](PRD.md) v1.0 dan [DESIGN.md](DESIGN.md) v1.2.
+Checklist implementasi **Broadcast ke Personal Chat (`!bcp`)**. Dokumen ini melengkapi [PRD.md](PRD.md) v1.2 dan [DESIGN.md](DESIGN.md) v1.4.
 
-**Status:** Spesifikasi selesai dan disetujui 4 Desember 2026; implementasi belum dimulai.
-**Aturan:** Kerjakan berurutan sesuai dependensi. Spesifikasi sudah disetujui — jangan mengubah perilaku yang sudah ditetapkan di PRD/DESIGN tanpa mencatat keputusan baru di kedua dokumen itu lebih dulu.
+**Status:** Spesifikasi diperbarui berdasarkan review; menunggu review ulang owner. Implementasi belum dimulai.
+**Aturan:** Kerjakan berurutan sesuai dependensi setelah spesifikasi terbaru disetujui. Catat perubahan perilaku di PRD/DESIGN terlebih dahulu.
 
 ---
 
@@ -18,7 +18,7 @@ Checklist implementasi **Broadcast ke Personal Chat (`!bcp`)**. Dokumen ini mele
 Status per fitur:
 
 - [x] Broadcast personal — spesifikasi (`PRD.md` + `DESIGN.md`)
-- [x] Broadcast personal — disetujui owner (4 Desember 2026)
+- [ ] Broadcast personal — revisi spesifikasi disetujui owner
 - [ ] Broadcast personal — implementasi
 
 Aturan: bug fix dan perubahan kecil boleh langsung dikerjakan tanpa tahap spesifikasi, tetapi tetap dicatat di bagian catatan bila mengubah perilaku.
@@ -48,8 +48,8 @@ Aturan: bug fix dan perubahan kecil boleh langsung dikerjakan tanpa tahap spesif
 ### Normalisasi nomor
 
 - [ ] Buat `src/registry/phone.js`: `normalizeNumber(raw)` dan `toJid(normalized)`.
-- [ ] Aturan: `08…` → `628…`, `62…` dipertahankan, `620…` → `62…`, hanya digit, panjang total 10–15 digit.
-- [ ] Test: berbagai format masuk, huruf/spasi/tanda baca, terlalu pendek/panjang, string kosong, `null`.
+- [ ] Aturan: `08…` dan `8…` → `628…`, `62…` dipertahankan, `620…` → `62…`, hanya digit, panjang total 10–15 digit.
+- [ ] Test: `0812…`, `812…`, `62812…`, dan `+62812…` menghasilkan nomor yang sama; masukan salah, terlalu pendek/panjang, string kosong, dan `null`.
 
 ### Config
 
@@ -126,13 +126,14 @@ Aturan: bug fix dan perubahan kecil boleh langsung dikerjakan tanpa tahap spesif
 
 - [ ] Daftarkan `!bcp` di `src/commands/parser.js`.
 - [ ] Buat `src/commands/bcp.js` (`handleBcp`).
-- [ ] Tolak dari grup (`remoteJid` berakhiran `@g.us`).
+- [ ] Izinkan hanya self-chat dan DM owner–bot; tolak grup dan DM dengan orang lain, termasuk pesan yang dikirim akun bot sendiri.
 - [ ] Wajib reply pesan konten (`getQuotedMsg`).
 - [ ] Tolak bila snapshot tidak ada, `stale`, atau kosong.
 - [ ] Buat plan `type: 'contact'` + `planMessageId` dari pesan pratinjau.
-- [ ] Format pratinjau: jumlah penerima, waktu sync, jumlah duplikat/nomor invalid, estimasi durasi, daftar dipotong 20 baris + `… dan N lainnya`.
+- [ ] Format pratinjau: jumlah penerima, waktu sync, jumlah duplikat/nomor invalid, estimasi durasi, dan seluruh penerima valid. Pecah menjadi beberapa pesan bila perlu dengan nomor urut berkelanjutan.
+- [ ] Jadikan plan dapat dikonfirmasi hanya setelah seluruh bagian terkirim; `!yes` membalas bagian terakhir. Kegagalan satu bagian membatalkan plan.
 - [ ] Daftarkan `!bcp` di `!help`.
-- [ ] Test: dari grup, tanpa snapshot, snapshot stale, daftar kosong, tanpa reply, sukses membuat plan, pemotongan daftar panjang.
+- [ ] Test: grup dan DM yang salah, snapshot tidak ada/stale/kosong, tanpa reply, daftar panjang di beberapa pesan, kegagalan bagian pratinjau, dan konfirmasi bagian terakhir.
 
 ---
 
@@ -142,12 +143,15 @@ Aturan: bug fix dan perubahan kecil boleh langsung dikerjakan tanpa tahap spesif
 
 - [ ] Tambahkan opsi `onItemDone({ item, ok, error })` di `runBroadcast`, dipanggil setelah update SQLite dan sebelum `onProgress`.
 - [ ] Bungkus `onProgress` dengan try/catch agar kegagalan membalas progres tidak menggagalkan broadcast.
-- [ ] Test regresi: perilaku broadcast grup identik tanpa `onItemDone`.
+- [ ] Catat `sending` sebelum percobaan kirim; hasil yang belum pasti tetap kosong di spreadsheet, dilaporkan, dan tidak diulang otomatis saat resume.
+- [ ] Cegah engine ganda dan konfirmasi grup/personal bersamaan; cek status sebelum tiap pengiriman agar abort menghentikan penerima berikutnya.
+- [ ] Test regresi alur grup dan uji crash saat `sending`, resume ganda, serta abort saat engine berjalan.
 
 ### Delivery status writer
 
 - [ ] Buat `src/registry/delivery-status.js` (`writeDeliveryStatus`) yang menulis `✅`/`❌` dan tidak melempar error.
 - [ ] Kumpulkan kegagalan write-back untuk ringkasan akhir.
+- [ ] Perbarui seluruh baris duplikat dengan nomor yang sama; nomor yang hilang saat `clearDelivery` menggagalkan konfirmasi.
 - [ ] Hanya aktif untuk `target_type === 'contact'`.
 - [ ] Test: sukses, gagal (file terkunci), `missing`, status SQLite tidak berubah saat write-back gagal.
 
@@ -156,7 +160,7 @@ Aturan: bug fix dan perubahan kecil boleh langsung dikerjakan tanpa tahap spesif
 - [ ] Cabang `plan.type === 'contact'` di `src/commands/confirm.js`.
 - [ ] Validasi chat konfirmasi sama dengan `plan.chatJid`.
 - [ ] Validasi `plan.revision === snapshot.revision` dan `stale === false`.
-- [ ] Tolak bila ada broadcast `in_progress` apa pun.
+- [ ] Tolak konfirmasi grup maupun personal bila ada broadcast `in_progress`; serialkan konfirmasi yang datang bersamaan.
 - [ ] `clearDelivery` untuk seluruh nomor yang disetujui; **jika gagal, jangan mulai broadcast**.
 - [ ] INSERT `broadcasts` (`target_type = 'contact'`, `tag = ''`) + `broadcast_items` (`group_id = jid`, `group_name = name || number`) dalam satu transaksi.
 - [ ] Unduh media memakai jalur existing; kegagalan unduh membatalkan plan seperti grup.
@@ -167,6 +171,7 @@ Aturan: bug fix dan perubahan kecil boleh langsung dikerjakan tanpa tahap spesif
 
 - [ ] `handleResume`/`handleAbort` mengenali `target_type` dan menyebut jenis broadcast di pesan.
 - [ ] `!resume` hanya memproses item `pending`; tidak membaca snapshot/sync baru.
+- [ ] Laporkan item `sending` sebagai hasil tidak diketahui, termasuk jika tidak ada item `pending`; laporan personal hanya di chat owner yang benar.
 - [ ] `!abort` menandai item `pending` menjadi `skipped` dan tidak mengklaim pesan yang sedang dikirim dibatalkan.
 - [ ] `notifyInterrupted` menyebut jenis broadcast dan jumlah belum diproses.
 - [ ] Test: resume personal melanjutkan sisa item, abort personal menyisakan item `skipped`, resume tidak mengulang item `failed`.
@@ -198,7 +203,7 @@ Aturan: bug fix dan perubahan kecil boleh langsung dikerjakan tanpa tahap spesif
 
 ## 8. Quality Gates
 
-- [ ] `bun test` (atau `npm test`) hijau, termasuk seluruh test lama.
+- [ ] `bun run test` (atau `npm test`) hijau, termasuk seluruh test lama.
 - [ ] Tidak ada nomor telepon nyata atau secret di test, log, atau commit.
 - [ ] README diperbarui: perintah `!bcp`, tab dan kolom personal, `status_delivery`, config baru.
 - [ ] `config.example.json` dan dokumentasi konfigurasi selaras.
@@ -227,6 +232,10 @@ Aturan: bug fix dan perubahan kecil boleh langsung dikerjakan tanpa tahap spesif
 - **Gate `clearDelivery`:** broadcast tidak dimulai bila pengosongan status lama gagal. Alasan: `✅` lama tidak boleh disangka hasil broadcast baru.
 - **Tanpa batas penerima:** tidak ada batas keras; pratinjau menampilkan jumlah dan estimasi durasi.
 - **Tanpa `!bclist`:** isi snapshot hanya dilihat lewat pratinjau `!bcp`; perintah tambahan ditunda.
+- **Normalisasi awalan `8…`:** nomor tanpa nol seperti `812…` dianggap seluler Indonesia dan diubah menjadi `62812…`; awalan yang diterima hanya `8…`, `08…`, dan `62…`.
+- **Pratinjau lengkap:** seluruh penerima valid ditampilkan dalam satu atau beberapa pesan; konfirmasi hanya pada pesan terakhir.
+- **Hasil tidak diketahui:** sel tetap kosong, owner diberi laporan, dan penerima tidak dikirim ulang otomatis.
+- **Satu broadcast aktif:** broadcast grup dan personal tidak berjalan bersamaan.
 - **Registry terpisah, pipeline sama:** kontak memakai registry dan snapshot sendiri, tetapi `PlanStore`, `runBroadcast`, dan `sendOne` dipakai bersama.
 - **Commit hanya atas permintaan owner** (aturan `AGENTS.md`).
 - **Urutan dokumen:** `PRD.md` → `DESIGN.md` → `TASKS.md`, satu per satu dengan review owner.

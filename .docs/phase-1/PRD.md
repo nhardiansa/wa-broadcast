@@ -1,8 +1,8 @@
 # Product Requirements Document (PRD)
 ## WA Broadcast Bot — Phase 1
 
-**Version:** 1.0
-**Last Updated:** 3 Desember 2026
+**Version:** 1.2
+**Last Updated:** 4 Desember 2026
 **Status:** Draft
 
 ### Changelog
@@ -10,6 +10,8 @@
 | Version | Date | Changes |
 |---------|------|---------|
 | 1.0 | 3 Des 2026 | Draft awal. Baseline fitur yang sudah berjalan (broadcast grup, sync registry, resume/abort, backend Excel/Sheets) dan spesifikasi fitur baru **Broadcast ke Personal Chat** (`!bcp`) |
+| 1.1 | 4 Des 2026 | Normalisasi nomor menerima awalan `8…` (tanpa nol) selain `08…`, `+628…`, dan `628…` |
+| 1.2 | 4 Des 2026 | Pratinjau menampilkan seluruh penerima (dipecah beberapa pesan, konfirmasi di pesan terakhir), batas chat pribadi diperketat, hasil tidak diketahui tetap kosong, dan broadcast grup/personal tidak boleh bersamaan |
 
 > **Catatan ruang lingkup dokumen:** Dokumen ini fokus pada **kebutuhan produk dan keputusan perilaku**. Keputusan teknis (skema data, alur kode, ERD) berada di `DESIGN.md`; urutan pengerjaan dan checklist berada di `TASKS.md`. Baseline di bawah ini mendokumentasikan perilaku bot yang **sudah berjalan**, bukan usulan baru.
 
@@ -123,9 +125,9 @@ Fitur berikut **sudah diimplementasikan** sebelum dokumen ini dibuat. Perilakuny
 **Aturan data:**
 
 - Tidak ada kolom tag, status aktif, atau tanggal. Daftar adalah daftar penerima: menghapus baris berarti menghapus penerima.
-- Nomor `08…`, `+628…`, dan `628…` dianggap nomor yang sama; bot menormalisasi sebelum mengirim.
+- Nomor `08…`, `8…`, `+628…`, dan `628…` dianggap nomor yang sama; bot menormalkan awalan `08…`/`8…` menjadi `628…` sebelum mengirim.
 - Nomor ganda dalam satu daftar hanya dikirimi satu kali.
-- Baris kosong dilewati. Nomor dengan format tidak valid ditampilkan di pratinjau sebagai penerima bermasalah dan **tidak** ikut dikirim tanpa membatalkan sisa daftar.
+- Baris kosong dilewati. Jumlah nomor dengan format tidak valid ditampilkan di pratinjau; nomor tersebut **tidak** ikut dikirim tanpa membatalkan sisa daftar.
 - Nama kosong ditampilkan sebagai nomor apa adanya.
 
 #### B2. Sync daftar personal
@@ -136,10 +138,12 @@ Fitur berikut **sudah diimplementasikan** sebelum dokumen ini dibuat. Perilakuny
 
 #### B3. Membuat rencana broadcast personal
 
-- Perintah: reply pesan konten dengan `!bcp`, **hanya dari chat pribadi** (self-chat akun broadcast atau chat pribadi owner ↔ akun broadcast). Dari grup, perintah ditolak dengan pesan penjelasan (mencegah daftar nomor tampil di grup).
-- Pratinjau berisi: jumlah penerima valid, jumlah duplikat yang digabung, jumlah nomor tidak valid, waktu sync terakhir, dan daftar penerima (nomor + nama bila ada).
+- Perintah: reply pesan konten dengan `!bcp`, **hanya dari chat pribadi yang benar**: self-chat akun broadcast atau DM antara owner dan akun broadcast. Dari grup maupun DM dengan nomor lain, perintah ditolak (mencegah daftar nomor tampil di chat yang salah).
+- Pratinjau berisi: jumlah penerima valid, jumlah duplikat yang digabung, jumlah nomor tidak valid, waktu sync terakhir, dan **seluruh** penerima valid (nomor + nama bila ada).
+- Jika daftar melebihi batas karakter satu pesan WhatsApp, pratinjau dipecah menjadi beberapa pesan bernomor urut. Tidak ada nomor yang dipotong atau diringkas; pembagian hanya mengikuti batas panjang pesan.
+- Jika salah satu bagian pratinjau gagal dikirim, rencana tidak dibuat dan owner diminta mengulang `!bcp`.
 - Pratinjau ditolak bila daftar personal belum pernah disinkronkan atau kosong.
-- `!yes` (reply pesan pratinjau) memulai pengiriman; `!cancel` membatalkan.
+- `!yes` harus membalas **pesan pratinjau terakhir**; membalas bagian sebelumnya ditolak dengan arahan ke pesan terakhir. `!cancel` membatalkan.
 
 #### B4. Penguncian daftar
 
@@ -156,10 +160,13 @@ Fitur berikut **sudah diimplementasikan** sebelum dokumen ini dibuat. Perilakuny
 - Status per nomor:
   - `✅` — bot berhasil mengirim pesan. **Bukan bukti pesan sudah sampai atau dibaca.**
   - `❌` — percobaan kirim gagal.
-  - Kosong — belum dicoba, termasuk penerima yang tidak sempat diproses karena broadcast dibatalkan.
+  - Kosong — belum dicoba, termasuk penerima yang tidak sempat diproses karena broadcast dibatalkan, atau nomor yang hasil kirimnya tidak diketahui.
+- Jika hasil kirim tidak diketahui (mis. bot mati tepat setelah percobaan kirim), sel `status_delivery` dibiarkan kosong, nomor itu dilaporkan di ringkasan sebagai *hasil tidak diketahui*, dan `!resume` **tidak** mengirim ulang nomor itu secara otomatis.
 - Status dicatat di SQLite dan ditulis kembali ke kolom `status_delivery` di tab personal berdasarkan **nomor** (bukan posisi baris).
 - Pembaruan status di spreadsheet dilakukan tanpa mengirim ulang pesan. Jika pembaruan gagal (nomor sudah dihapus, file Excel terkunci, sheets tidak dapat diakses), bot memberi peringatan dan menyebutkan bahwa hasil di spreadsheet tidak lengkap. Kegagalan pembaruan status tidak mengubah status kirim di SQLite.
-- `!resume` hanya memproses penerima yang belum dicoba; penerima `❌` tidak dicoba ulang otomatis.
+- `!resume` hanya memproses penerima yang belum dicoba; penerima `❌` dan penerima dengan hasil tidak diketahui tidak dicoba ulang otomatis.
+- `!abort` menghentikan pengiriman penerima berikutnya; pesan yang sedang dikirim tidak dapat ditarik. Penerima yang belum diproses tetap kosong di spreadsheet.
+- Broadcast grup dan personal tidak boleh berjalan bersamaan. Jika salah satu masih berjalan atau tertunda, owner harus menyelesaikannya dengan `!resume` atau membatalkannya dengan `!abort` sebelum memulai jenis lain.
 - Untuk mencoba ulang penerima `❌`: sisakan nomor itu di tab personal, jalankan `!sync`, lalu buat `!bcp` baru.
 
 #### B6. Bantuan
@@ -228,9 +235,9 @@ Fitur berikut **TIDAK** termasuk Phase 1:
 ## Success Metrics (Phase 1)
 
 1. **Waktu penyiapan:** broadcast ke daftar personal dapat dimulai < 5 menit setelah daftar diperbarui (sync → pratinjau → konfirmasi).
-2. **Akurasi daftar:** tidak ada nomor yang terkirim lebih dari sekali dalam satu broadcast; nomor tidak valid tidak pernah dikirimi.
+2. **Akurasi daftar:** nomor duplikat dijadwalkan sekali dalam satu broadcast; nomor tidak valid tidak dikirimi. Hasil yang tidak pasti tidak dicoba ulang otomatis.
 3. **Visibilitas status:** owner dapat melihat nomor mana yang gagal tanpa membuka log, langsung dari kolom `status_delivery`.
-4. **Ketahanan:** broadcast yang terputus dapat dilanjutkan tanpa mengulang penerima yang sudah terkirim.
+4. **Ketahanan:** broadcast yang terputus dapat dilanjutkan untuk penerima yang belum dicoba, tanpa mengulang penerima yang sudah dikirim atau hasilnya tidak diketahui.
 5. **Tidak ada regresi:** seluruh perilaku baseline (broadcast grup, sync, resume/abort) tetap berjalan dan test-nya tetap hijau.
 
 ---
@@ -238,7 +245,7 @@ Fitur berikut **TIDAK** termasuk Phase 1:
 ## Assumptions
 
 1. Owner memakai Google Sheets sebagai registry utama; Excel tetap didukung untuk pemakaian lokal.
-2. Format nomor di tab personal tidak konsisten (`08…`, `+62…`, `62…`), sehingga normalisasi otomatis diperlukan.
+2. Format nomor di tab personal tidak konsisten (`08…`, `8…`, `+62…`, `62…`), sehingga normalisasi otomatis diperlukan.
 3. Owner memperbarui tab personal sebelum `!sync`, bukan di tengah broadcast.
 4. Spreadsheet tidak diubah struktur kolomnya (nama kolom dan posisi) di tengah alur.
 5. Owner menjalankan bot di komputer yang menyala selama broadcast berlangsung; jika mati, `!resume` dipakai.
@@ -276,7 +283,7 @@ Estimasi kasar, menyesuaikan ketersediaan developer:
 - **Registry:** tempat daftar tujuan disimpan — `data/groups.xlsx` atau Google Sheets.
 - **Snapshot daftar:** hasil `!sync` yang disimpan bot dan dipakai sebagai sumber penerima sampai sync berikutnya.
 - **Rencana / plan:** pesan pratinjau yang dibuat `!bcp` dan menunggu `!yes` atau `!cancel`.
-- **JID:** alamat tujuan WhatsApp, mis. `628123456789@c.us` untuk personal dan `…@g.us` untuk grup.
+- **JID:** alamat tujuan WhatsApp, mis. `628123456789@s.whatsapp.net` untuk personal dan `…@g.us` untuk grup.
 - **LID:** format nomor tersamar yang dipakai WhatsApp versi baru untuk sebagian chat; bukan nomor telepon.
 - **`status_delivery`:** kolom spreadsheet berisi `✅` (bot berhasil mengirim), `❌` (gagal), atau kosong (belum dicoba).
 - **Baseline:** fitur yang sudah berjalan sebelum dokumen ini dan tidak diusulkan ulang.
