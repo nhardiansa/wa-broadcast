@@ -35,8 +35,16 @@ CREATE TABLE IF NOT EXISTS media_cache (
 );
 `;
 
-function initSchema(db) {
-  db.exec(SQL);
+function ensureColumn(db, table, column, definition) {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all();
+  if (!cols.some(c => c.name === column)) {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  }
 }
 
-module.exports = { initSchema };
+function initSchema(db) {
+  db.exec(SQL);
+  ensureColumn(db, 'broadcasts', 'target_type', "TEXT NOT NULL DEFAULT 'group'");
+}
+
+module.exports = { initSchema, ensureColumn };

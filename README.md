@@ -178,11 +178,14 @@ Jika cukup lokal, tetap pakai `"excel"`.
   "sheets_webapp_url": "https://script.google.com/macros/s/.../exec",
   "sheets_secret": "<secret-dari-langkah-4>",
   "groups_cache_file": "data/groups-cache.json",
-  "groups_file": "data/groups.xlsx"
+  "groups_file": "data/groups.xlsx",
+  "contacts_cache_file": "data/contacts-cache.json",
+  "contacts_sheet_name": "Personal Broadcast Contacts"
 }
 ```
 
 - `groups_file` **opsional**: bila diisi, setiap `!sync` juga menulis backup read-only ke file Excel itu (overwrite datar). Kosongkan bila tidak perlu backup xlsx.
+- `contacts_cache_file` dan `contacts_sheet_name` **opsional**: keduanya punya default (`data/contacts-cache.json` dan `Personal Broadcast Contacts`), jadi `config.json` lama tetap valid tanpa diedit.
 - Field `"registry_backend": "excel"` dan `"groups_file"` lama tetap berlaku jika ingin kembali ke mode lokal.
 
 ### (Opsional) Memigrasi tag dari Excel lama
@@ -194,6 +197,37 @@ Jika `data/groups.xlsx` sudah berisi tag, jalankan sekali:
 ```
 
 Bot membaca file itu dan menulis grup + tag lama ke Google Sheets. Lalu `!sync` untuk menarik roster WA terbaru.
+
+### Tab `Personal Broadcast Contacts` (broadcast personal)
+
+Untuk fitur `!bcp`, buat satu tab baru di spreadsheet yang sama. Tab ini **tidak dibuat otomatis** oleh bot maupun Apps Script — owner yang menyiapkannya sekali.
+
+1. Klik **+** (Add sheet) di bagian bawah spreadsheet, beri nama `Personal Broadcast Contacts` (atau nama lain, lalu isi `contacts_sheet_name` di `config.json`).
+2. Isi baris pertama dengan header berikut, persis:
+
+   | `contact_number` | `contact_name` | `status_delivery` |
+   |---|---|---|
+   | `081234567890` | Budi | |
+   | `628123456791` | Sari | |
+
+3. Biarkan kolom `status_delivery` kosong; bot mengisinya saat broadcast.
+4. Format kolom `contact_number` sebagai **Plain text** agar awalan `0` tidak hilang. Kolom tambahan di kanan boleh ditambahkan — bot tidak mengubahnya.
+
+Tab `Groups` tidak perlu diubah.
+
+### Action Apps Script untuk kontak personal
+
+Selain `sync` dan `migrate`, `sheets-appsscript.gs` versi terbaru menambahkan tiga action yang dipakai bot:
+
+| Action | Isi permintaan | Hasil |
+|---|---|---|
+| `getContacts` | `{ sheet }` | `{ ok, rows: [{ contact_number, contact_name, row }] }`; tab tidak ada → `{ ok: false, error: 'sheet not found' }` |
+| `updateDelivery` | `{ sheet, updates: [{ number, status_delivery }] }` | `{ ok, updated, missing }` |
+| `clearDelivery` | `{ sheet, updates: [{ number }] }` | `{ ok, updated, missing }`, status diisi string kosong |
+
+Pencocokan nomor memakai normalisasi yang sama dengan bot, sehingga `0812…`, `812…`, `62…`, dan `+62…` mengenai baris yang sama. Action ini hanya menulis kolom `status_delivery`; kolom lain tidak disentuh.
+
+**Setelah memperbarui `sheets-appsscript.gs`, wajib redeploy:** Deploy → **Manage deployments** → ikon pensil pada deployment yang ada → **Version: New version** → **Deploy**. Jangan hanya Save, dan jangan buat deployment baru (agar URL Web App tidak berubah).
 
 ### Alur harian (setelah setup)
 

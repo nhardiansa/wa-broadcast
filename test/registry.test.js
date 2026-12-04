@@ -4,7 +4,9 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { ExcelRegistry } = require('../src/registry/excel');
-const { createRegistry, backendLabel } = require('../src/registry');
+const { ExcelContactsRegistry } = require('../src/registry/contacts-excel');
+const { SheetsContactsRegistry } = require('../src/registry/contacts-sheets');
+const { createRegistry, createContactsRegistry, backendLabel } = require('../src/registry');
 
 function tmpFile() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'reg-'));
@@ -244,8 +246,7 @@ test('createRegistry passes backupFile from groups_file', () => {
   assert.strictEqual(reg.backupFile, 'data/groups.xlsx');
 });
 
-test('createRegistry sets backupFile null when groups_file missing', () => {
-  const reg = createRegistry({
+test('createRegistry sets backupFile null when groups_file missing', () => {  const reg = createRegistry({
     registry_backend: 'sheets', sheets_webapp_url: 'u', sheets_secret: 's'.repeat(20), groups_cache_file: 'c.json'
   });
   assert.strictEqual(reg.backupFile, null);
@@ -254,4 +255,36 @@ test('createRegistry sets backupFile null when groups_file missing', () => {
 test('backendLabel returns Excel for excel and Google Sheets for sheets', () => {
   assert.strictEqual(backendLabel({ registry_backend: 'excel' }), 'Excel');
   assert.strictEqual(backendLabel({ registry_backend: 'sheets' }), 'Google Sheets');
+});
+
+test('createContactsRegistry returns Excel backend with configured sheet name', () => {
+  const reg = createContactsRegistry({
+    registry_backend: 'excel',
+    groups_file: 'data/groups.xlsx',
+    contacts_sheet_name: 'Kontak Panitia'
+  });
+  assert.ok(reg instanceof ExcelContactsRegistry);
+  assert.strictEqual(reg.sheetName, 'Kontak Panitia');
+  assert.strictEqual(reg.filePath, 'data/groups.xlsx');
+});
+
+test('createContactsRegistry returns Sheets backend with configured sheet name', () => {
+  const reg = createContactsRegistry({
+    registry_backend: 'sheets',
+    sheets_webapp_url: 'u',
+    sheets_secret: 's'.repeat(20),
+    contacts_sheet_name: 'Kontak Panitia'
+  });
+  assert.ok(reg instanceof SheetsContactsRegistry);
+  assert.strictEqual(reg.sheetName, 'Kontak Panitia');
+  assert.strictEqual(reg.webappUrl, 'u');
+});
+
+test('createContactsRegistry defaults the sheet name', () => {
+  const reg = createContactsRegistry({ registry_backend: 'excel', groups_file: 'g.xlsx' });
+  assert.strictEqual(reg.sheetName, 'Personal Broadcast Contacts');
+});
+
+test('createContactsRegistry throws for unknown backend', () => {
+  assert.throws(() => createContactsRegistry({ registry_backend: 'csv' }), /Unknown registry_backend/);
 });

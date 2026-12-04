@@ -88,3 +88,30 @@ test('loadConfig accepts sheets without groups_file (no backup)', () => {
   const cfg = loadConfig(writeCfg(SHEETS_BASE));
   assert.strictEqual(cfg.groups_file, undefined);
 });
+
+test('contacts defaults applied when absent', () => {
+  const cfg = loadConfig(writeCfg({ ...SHEETS_BASE }));
+  assert.strictEqual(cfg.contacts_cache_file, 'data/contacts-cache.json');
+  assert.strictEqual(cfg.contacts_sheet_name, 'Personal Broadcast Contacts');
+});
+
+test('contacts values from config are kept', () => {
+  const cfg = loadConfig(writeCfg({
+    ...SHEETS_BASE,
+    contacts_cache_file: 'data/custom-contacts.json',
+    contacts_sheet_name: 'Kontak Panitia'
+  }));
+  assert.strictEqual(cfg.contacts_cache_file, 'data/custom-contacts.json');
+  assert.strictEqual(cfg.contacts_sheet_name, 'Kontak Panitia');
+});
+
+test('contacts_cache_file wrong type throws', () => {
+  assert.throws(() => loadConfig(writeCfg({ ...SHEETS_BASE, contacts_cache_file: 123 })), /contacts_cache_file/);
+  assert.throws(() => loadConfig(writeCfg({ ...SHEETS_BASE, contacts_cache_file: '' })), /contacts_cache_file/);
+  assert.throws(() => loadConfig(writeCfg({ ...SHEETS_BASE, contacts_cache_file: null })), /contacts_cache_file/);
+});
+
+test('contacts_sheet_name wrong type throws', () => {
+  assert.throws(() => loadConfig(writeCfg({ ...SHEETS_BASE, contacts_sheet_name: ['a'] })), /contacts_sheet_name/);
+  assert.throws(() => loadConfig(writeCfg({ ...SHEETS_BASE, contacts_sheet_name: '' })), /contacts_sheet_name/);
+});

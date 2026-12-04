@@ -1,5 +1,9 @@
 var SHEET_NAME = 'Groups';
 var HEADERS = ['group_id', 'group_name', 'tag', 'status', 'member_count', 'last_synced'];
+var CONTACTS_SHEET_NAME = 'Personal Broadcast Contacts';
+var CONTACT_NUMBER_HEADER = 'contact_number';
+var CONTACT_NAME_HEADER = 'contact_name';
+var CONTACT_STATUS_HEADER = 'status_delivery';
 
 function doPost(e) {
   var body = {};
@@ -12,6 +16,9 @@ function doPost(e) {
   var action = body.action || 'read';
   if (action === 'sync') return handleSync(ss, body);
   if (action === 'migrate') return handleMigrate(ss, body);
+  if (action === 'getContacts') return handleGetContacts(ss, body);
+  if (action === 'updateDelivery') return handleUpdateDelivery(ss, body);
+  if (action === 'clearDelivery') return handleClearDelivery(ss, body);
   return handleRead(ss);
 }
 
@@ -115,6 +122,115 @@ function handleMigrate(ss, body) {
   for (var id in byId) result.push(byId[id]);
   writeRows_(ss, result);
   return jsonResponse({ ok: true, count: result.length, rows: result });
+}
+
+function contactsSheet_(ss, body) {
+  var name = String((body && body.sheet) || CONTACTS_SHEET_NAME);
+  return { name: name, ws: ss.getSheetByName(name) };
+}
+
+function contactsHeaderMap_(ws) {
+  var map = {};
+  var lastCol = ws.getLastColumn();
+  if (lastCol < 1) return map;
+  var header = ws.getRange(1, 1, 1, lastCol).getValues()[0];
+  for (var i = 0; i < header.length; i++) {
+    var key = String(header[i] || '').trim();
+    if (key) map[key] = i + 1;
+  }
+  return map;
+}
+
+function normalizeNumber_(raw) {
+  var input = String(raw === null || raw === undefined ? '' : raw).trim();
+  if (!/^\+?[\d\s().-]+$/.test(input)) return null;
+  if (input.charAt(0) === '+' && !/^\+62/.test(input)) return null;
+  var digits = input.replace(/[^\d]/g, '');
+  if (!digits) return null;
+  var n = digits;
+  if (n.indexOf('08') === 0) n = '62' + n.substring(1);
+  else if (n.indexOf('620') === 0) n = '62' + n.substring(3);
+  else if (n.charAt(0) === '8') n = '62' + n;
+  if (!/^62\d{8,13}$/.test(n)) return null;
+  return n;
+}
+
+function readContacts_(ws) {
+  var cols = contactsHeaderMap_(ws);
+  if (!cols[CONTACT_NUMBER_HEADER]) return { ok: false, error: CONTACT_NUMBER_HEADER + ' column not found' };
+  var lastRow = ws.getLastRow();
+  var rows = [];
+  if (lastRow < 2) return { ok: true, rows: rows };
+  var values = ws.getRange(2, 1, lastRow - 1, ws.getLastColumn()).getValues();
+  for (var i = 0; i < values.length; i++) {
+    var v = values[i];
+    var raw = v[cols[CONTACT_NUMBER_HEADER] - 1];
+    if (raw === null || raw === undefined || String(raw).trim() === '') continue;
+    rows.push({
+      contact_number: String(raw),
+      contact_name: cols[CONTACT_NAME_HEADER] ? String(v[cols[CONTACT_NAME_HEADER] - 1] || '').trim() : '',
+      row: i + 2
+    });
+  }
+  return { ok: true, rows: rows };
+}
+
+function handleGetContacts(ss, body) {
+  var found = contactsSheet_(ss, body);
+  if (!found.ws) return jsonResponse({ ok: false, error: 'sheet not found' });
+  return jsonResponse(readContacts_(found.ws));
+}
+
+function applyDelivery_(ws, updates) {
+  var cols = contactsHeaderMap_(ws);
+  if (!cols[CONTACT_NUMBER_HEADER]) return { ok: false, error: CONTACT_NUMBER_HEADER + ' column not found' };
+  if (!cols[CONTACT_STATUS_HEADER]) return { ok: false, error: CONTACT_STATUS_HEADER + ' column not found' };
+
+  var list = updates || [];
+  var wanted = {};
+  for (var u = 0; u < list.length; u++) {
+    var n = normalizeNumber_(list[u].number);
+    if (!n) continue;
+    wanted[n] = String(list[u].status_delivery === undefined || list[u].status_delivery === null ? '' : list[u].status_delivery);
+  }
+  var wantedKeys = Object.keys(wanted);
+  if (!wantedKeys.length) return { ok: true, updated: 0, missing: [] };
+
+  var lastRow = ws.getLastRow();
+  var lastCol = ws.getLastColumn();
+  var updated = 0;
+  var matched = {};
+  if (lastRow >= 2) {
+    var numbers = ws.getRange(2, cols[CONTACT_NUMBER_HEADER], lastRow - 1, 1).getValues();
+    for (var i = 0; i < numbers.length; i++) {
+      var norm = normalizeNumber_(numbers[i][0]);
+      if (!norm || !(norm in wanted)) continue;
+      ws.getRange(i + 2, cols[CONTACT_STATUS_HEADER]).setValue(wanted[norm]);
+      updated++;
+      matched[norm] = true;
+    }
+  }
+
+  var missing = [];
+  for (var k = 0; k < wantedKeys.length; k++) {
+    if (!matched[wantedKeys[k]]) missing.push(wantedKeys[k]);
+  }
+  return { ok: true, updated: updated, missing: missing };
+}
+
+function handleUpdateDelivery(ss, body) {
+  var found = contactsSheet_(ss, body);
+  if (!found.ws) return jsonResponse({ ok: false, error: 'sheet not found' });
+  return jsonResponse(applyDelivery_(found.ws, body.updates));
+}
+
+function handleClearDelivery(ss, body) {
+  var found = contactsSheet_(ss, body);
+  if (!found.ws) return jsonResponse({ ok: false, error: 'sheet not found' });
+  var list = (body.updates || []).map(function (u) {
+    return { number: u.number, status_delivery: '' };
+  });
+  return jsonResponse(applyDelivery_(found.ws, list));
 }
 
 function jsonResponse(obj) {

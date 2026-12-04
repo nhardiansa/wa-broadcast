@@ -8,5 +8,7 @@
   "media_dir": "data/media",
   "sheets_webapp_url": "",
   "sheets_secret": "",
-  "groups_cache_file": "data/groups-cache.json"
+  "groups_cache_file": "data/groups-cache.json",
+  "contacts_cache_file": "data/contacts-cache.json",
+  "contacts_sheet_name": "Personal Broadcast Contacts"
 }

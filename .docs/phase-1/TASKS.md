@@ -2,7 +2,7 @@
 
 Checklist implementasi **Broadcast ke Personal Chat (`!bcp`)**. Dokumen ini melengkapi [PRD.md](PRD.md) v1.2 dan [DESIGN.md](DESIGN.md) v1.4.
 
-**Status:** Spesifikasi diperbarui berdasarkan review; menunggu review ulang owner. Implementasi belum dimulai.
+**Status:** Spesifikasi disetujui owner (4 Des 2026, commit `149a45a`). Implementasi dimulai dari §2 — Fondasi Data.
 **Aturan:** Kerjakan berurutan sesuai dependensi setelah spesifikasi terbaru disetujui. Catat perubahan perilaku di PRD/DESIGN terlebih dahulu.
 
 ---
@@ -18,7 +18,7 @@ Checklist implementasi **Broadcast ke Personal Chat (`!bcp`)**. Dokumen ini mele
 Status per fitur:
 
 - [x] Broadcast personal — spesifikasi (`PRD.md` + `DESIGN.md`)
-- [ ] Broadcast personal — revisi spesifikasi disetujui owner
+- [x] Broadcast personal — revisi spesifikasi disetujui owner
 - [ ] Broadcast personal — implementasi
 
 Aturan: bug fix dan perubahan kecil boleh langsung dikerjakan tanpa tahap spesifikasi, tetapi tetap dicatat di bagian catatan bila mengubah perilaku.
@@ -32,7 +32,7 @@ Aturan: bug fix dan perubahan kecil boleh langsung dikerjakan tanpa tahap spesif
 - [x] Ganti diagram System Architecture ke Mermaid (DESIGN v1.1).
 - [x] Tetapkan keputusan terbuka: gate `clearDelivery`, tanpa batas penerima, tanpa `!bclist` (DESIGN v1.2, 4 Des 2026).
 - [x] Tambahkan aturan commit dan workflow dokumentasi di `AGENTS.md`.
-- [ ] Tinjau ulang `TASKS.md` ini oleh owner.
+- [x] Tinjau ulang `TASKS.md` ini oleh owner — disetujui 4 Des 2026 (spesifikasi di commit `149a45a`).
 
 ---
 
@@ -40,37 +40,39 @@ Aturan: bug fix dan perubahan kecil boleh langsung dikerjakan tanpa tahap spesif
 
 ### Database
 
-- [ ] Tambahkan `ensureColumn(db, table, column, definition)` di `src/db/schema.js`.
-- [ ] Jalankan `ensureColumn` untuk `broadcasts.target_type` (`TEXT NOT NULL DEFAULT 'group'`).
-- [ ] Pastikan `initSchema` idempotent pada database lama dan baru.
-- [ ] Test: DB lama tanpa kolom → migrasi berjalan; pemanggilan kedua tidak mengubah apa pun; baris lama terbaca `target_type = 'group'`.
+- [x] Tambahkan `ensureColumn(db, table, column, definition)` di `src/db/schema.js`.
+- [x] Jalankan `ensureColumn` untuk `broadcasts.target_type` (`TEXT NOT NULL DEFAULT 'group'`).
+- [x] Pastikan `initSchema` idempotent pada database lama dan baru.
+- [x] Test: DB lama tanpa kolom → migrasi berjalan; pemanggilan kedua tidak mengubah apa pun; baris lama terbaca `target_type = 'group'`.
 
 ### Normalisasi nomor
 
-- [ ] Buat `src/registry/phone.js`: `normalizeNumber(raw)` dan `toJid(normalized)`.
-- [ ] Aturan: `08…` dan `8…` → `628…`, `62…` dipertahankan, `620…` → `62…`, hanya digit, panjang total 10–15 digit.
-- [ ] Test: `0812…`, `812…`, `62812…`, dan `+62812…` menghasilkan nomor yang sama; masukan salah, terlalu pendek/panjang, string kosong, dan `null`.
+- [x] Buat `src/registry/phone.js`: `normalizeNumber(raw)` dan `toJid(normalized)`.
+- [x] Aturan: `08…` dan `8…` → `628…`, `62…` dipertahankan, `620…` → `62…`, hanya digit, panjang total 10–15 digit.
+- [x] Test: `0812…`, `812…`, `62812…`, dan `+62812…` menghasilkan nomor yang sama; masukan salah, terlalu pendek/panjang, string kosong, dan `null`.
 
 ### Config
 
-- [ ] Tambahkan `contacts_cache_file` (default `data/contacts-cache.json`) dan `contacts_sheet_name` (default `Personal Broadcast Contacts`) di `src/config.js`.
-- [ ] Perbarui `config.example.json`.
-- [ ] Pastikan config lama tanpa field baru tetap valid.
-- [ ] Test validasi config untuk tipe nilai yang salah.
+- [x] Tambahkan `contacts_cache_file` (default `data/contacts-cache.json`) dan `contacts_sheet_name` (default `Personal Broadcast Contacts`) di `src/config.js`.
+- [x] Perbarui `config.example.json`.
+- [x] Pastikan config lama tanpa field baru tetap valid.
+- [x] Test validasi config untuk tipe nilai yang salah.
 
 ### Snapshot
 
-- [ ] Buat `src/registry/contacts-snapshot.js`: `read()`, `write()`, `revisionOf(rows)`.
-- [ ] Format: `synced_at`, `revision`, `stale`, `rows[]`, `invalid[]`, `stats`.
-- [ ] `revision` hanya berubah bila daftar nomor berubah (nama tidak dihitung).
-- [ ] `stale: true` saat sync personal gagal; data lama dipertahankan untuk diagnosa.
-- [ ] Test: file absen/rusak, revisi berubah saat nomor berubah, revisi tetap saat hanya nama berubah, `stale` tersimpan.
+- [x] Buat `src/registry/contacts-snapshot.js`: `read()`, `write()`, `revisionOf(rows)`.
+- [x] Format: `synced_at`, `revision`, `stale`, `rows[]`, `invalid[]`, `stats`.
+- [x] `revision` hanya berubah bila daftar nomor berubah (nama tidak dihitung).
+- [x] `stale: true` saat sync personal gagal; data lama dipertahankan untuk diagnosa.
+- [x] Test: file absen/rusak, revisi berubah saat nomor berubah, revisi tetap saat hanya nama berubah, `stale` tersimpan.
 
 ### PlanStore
 
-- [ ] Perluas `create()` dengan `type`, `recipients`, `revision`, `chatJid` tanpa merusak plan grup.
-- [ ] Tambahkan `invalidateByType('contact', reason)` yang hanya membatalkan plan kontak berstatus `pending`.
-- [ ] Test: plan grup tidak tersentuh; plan kontak `cancelled` menyimpan alasan; `getByPlanMessageId` tetap bekerja.
+- [x] Perluas `create()` dengan `type`, `recipients`, `revision`, `chatJid` tanpa merusak plan grup.
+- [x] Tambahkan `invalidateByType('contact', reason)` yang hanya membatalkan plan kontak berstatus `pending`.
+- [x] Test: plan grup tidak tersentuh; plan kontak `cancelled` menyimpan alasan; `getByPlanMessageId` tetap bekerja.
+
+**Catatan §2 (4 Des 2026):** `ensureColumn` memakai `PRAGMA table_info`; kode baru wajib mengisi `target_type` eksplisit saat insert (default hanya untuk baris historis). Default config diterapkan di `loadConfig`, jadi `config.json` lama tanpa field baru tetap valid tanpa diedit; nilai bertipe salah (bukan string / kosong) ditolak. `revision` snapshot berformat `sha1:<hex>` atas nomor ternormalisasi yang diurutkan — urutan baris dan perubahan nama tidak mengubah revisi. Plan kontak dibuat `draft` lalu menjadi `pending` via `markPending` setelah seluruh bagian pratinjau terkirim; plan grup tetap `pending` seperti sebelumnya. Test: 135 hijau.
 
 ---
 
@@ -78,34 +80,36 @@ Aturan: bug fix dan perubahan kecil boleh langsung dikerjakan tanpa tahap spesif
 
 ### Interface dan factory
 
-- [ ] Buat `src/registry/contacts-interface.js` (`readContacts`, `clearDelivery`, `writeDelivery`).
-- [ ] Tambahkan `createContactsRegistry(config)` di `src/registry/index.js` dengan backend `excel`/`sheets`.
+- [x] Buat `src/registry/contacts-interface.js` (`readContacts`, `clearDelivery`, `writeDelivery`).
+- [x] Tambahkan `createContactsRegistry(config)` di `src/registry/index.js` dengan backend `excel`/`sheets`.
 
 ### Excel
 
-- [ ] Buat `src/registry/contacts-excel.js`.
-- [ ] Baca worksheet `contacts_sheet_name` berdasarkan nama header, bukan posisi.
-- [ ] Worksheet tidak ada → `readContacts()` mengembalikan penanda `missingSheet`; bot tidak membuat worksheet.
-- [ ] `clearDelivery`/`writeDelivery` hanya mengubah sel `status_delivery` pada baris yang nomornya cocok (setelah normalisasi).
-- [ ] Kolom tambahan milik owner tidak boleh hilang atau tertimpa.
-- [ ] File terkunci (`EBUSY`) → error yang jelas, bukan crash.
-- [ ] Test: header acak urutan, kolom tambahan, baris tanpa nomor, nomor tidak valid, write-back mempertahankan kolom lain, file terkunci.
+- [x] Buat `src/registry/contacts-excel.js`.
+- [x] Baca worksheet `contacts_sheet_name` berdasarkan nama header, bukan posisi.
+- [x] Worksheet tidak ada → `readContacts()` mengembalikan penanda `missingSheet`; bot tidak membuat worksheet.
+- [x] `clearDelivery`/`writeDelivery` hanya mengubah sel `status_delivery` pada baris yang nomornya cocok (setelah normalisasi).
+- [x] Kolom tambahan milik owner tidak boleh hilang atau tertimpa.
+- [x] File terkunci (`EBUSY`) → error yang jelas, bukan crash.
+- [x] Test: header acak urutan, kolom tambahan, baris tanpa nomor, nomor tidak valid, write-back mempertahankan kolom lain, file terkunci.
 
 ### Google Sheets
 
-- [ ] Buat `src/registry/contacts-sheets.js` memakai pola `_post()` dan timeout 30 detik.
-- [ ] Action `getContacts` → `{ ok, rows }`; sheet tidak ada → `{ ok: false, error }`.
-- [ ] Action `updateDelivery` → menulis status berdasarkan nomor, mengembalikan `{ ok, updated, missing }`.
-- [ ] Action `clearDelivery` → nilai status string kosong.
-- [ ] Test dengan `fetch` mock: sukses, `ok: false`, timeout, JSON tidak valid, `missing` number.
+- [x] Buat `src/registry/contacts-sheets.js` memakai pola `_post()` dan timeout 30 detik.
+- [x] Action `getContacts` → `{ ok, rows }`; sheet tidak ada → `{ ok: false, error }`.
+- [x] Action `updateDelivery` → menulis status berdasarkan nomor, mengembalikan `{ ok, updated, missing }`.
+- [x] Action `clearDelivery` → nilai status string kosong.
+- [x] Test dengan `fetch` mock: sukses, `ok: false`, timeout, JSON tidak valid, `missing` number.
 
 ### Apps Script (butuh konfirmasi)
 
-- [ ] **Minta konfirmasi owner sebelum mengubah `src/registry/sheets-appsscript.gs`.**
-- [ ] Tambahkan `getContacts`, `updateDelivery`, `clearDelivery` tanpa merusak `sync`/`migrate`.
-- [ ] Pertahankan perilaku preservasi kolom tambahan milik owner.
-- [ ] Perbarui README bagian "Migrasi Excel -> Google Sheets": tab personal, kolom, dan action baru.
-- [ ] Ingatkan owner untuk **redeploy** Apps Script (Manage deployments → New version), bukan sekadar Save.
+- [x] **Minta konfirmasi owner sebelum mengubah `src/registry/sheets-appsscript.gs`.** — disetujui owner di sesi ini (4 Des 2026).
+- [x] Tambahkan `getContacts`, `updateDelivery`, `clearDelivery` tanpa merusak `sync`/`migrate`.
+- [x] Pertahankan perilaku preservasi kolom tambahan milik owner.
+- [x] Perbarui README bagian "Migrasi Excel -> Google Sheets": tab personal, kolom, dan action baru.
+- [x] Ingatkan owner untuk **redeploy** Apps Script (Manage deployments → New version), bukan sekadar Save.
+
+**Catatan §3 (4 Des 2026):** `readContacts()` mengembalikan `{ rows, missingSheet }` (bukan array telanjang) agar backend bisa melaporkan tab yang belum ada tanpa membuatnya; setiap baris membawa indeks `row` untuk laporan nomor tidak valid. Pencocokan tulis memakai normalisasi nomor yang sama di bot dan di Apps Script, sehingga perbedaan format mengenai baris yang sama; semua baris duplikat diperbarui. Excel hanya menyimpan ulang workbook bila ada sel yang benar-benar berubah. `clearDelivery` mengembalikan `{ updated, missing }` seperti `writeDelivery`; pemanggil (§6) yang memutuskan `missing` menggagalkan konfirmasi. Test: 163 hijau (24 test baru).
 
 ---
 
