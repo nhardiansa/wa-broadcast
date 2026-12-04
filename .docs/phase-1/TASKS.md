@@ -149,46 +149,48 @@ Aturan: bug fix dan perubahan kecil boleh langsung dikerjakan tanpa tahap spesif
 
 ### Engine
 
-- [ ] Tambahkan opsi `onItemDone({ item, ok, error })` di `runBroadcast`, dipanggil setelah update SQLite dan sebelum `onProgress`.
-- [ ] Bungkus `onProgress` dengan try/catch agar kegagalan membalas progres tidak menggagalkan broadcast.
-- [ ] Catat `sending` sebelum percobaan kirim; hasil yang belum pasti tetap kosong di spreadsheet, dilaporkan, dan tidak diulang otomatis saat resume.
-- [ ] Cegah engine ganda dan konfirmasi grup/personal bersamaan; cek status sebelum tiap pengiriman agar abort menghentikan penerima berikutnya.
-- [ ] Test regresi alur grup dan uji crash saat `sending`, resume ganda, serta abort saat engine berjalan.
+- [x] Tambahkan opsi `onItemDone({ item, ok, error })` di `runBroadcast`, dipanggil setelah update SQLite dan sebelum `onProgress`.
+- [x] Bungkus `onProgress` dengan try/catch agar kegagalan membalas progres tidak menggagalkan broadcast.
+- [x] Catat `sending` sebelum percobaan kirim; hasil yang belum pasti tetap kosong di spreadsheet, dilaporkan, dan tidak diulang otomatis saat resume.
+- [x] Cegah engine ganda dan konfirmasi grup/personal bersamaan; cek status sebelum tiap pengiriman agar abort menghentikan penerima berikutnya.
+- [x] Test regresi alur grup dan uji crash saat `sending`, resume ganda, serta abort saat engine berjalan.
 
 ### Delivery status writer
 
-- [ ] Buat `src/registry/delivery-status.js` (`writeDeliveryStatus`) yang menulis `✅`/`❌` dan tidak melempar error.
-- [ ] Kumpulkan kegagalan write-back untuk ringkasan akhir.
-- [ ] Perbarui seluruh baris duplikat dengan nomor yang sama; nomor yang hilang saat `clearDelivery` menggagalkan konfirmasi.
-- [ ] Hanya aktif untuk `target_type === 'contact'`.
-- [ ] Test: sukses, gagal (file terkunci), `missing`, status SQLite tidak berubah saat write-back gagal.
+- [x] Buat `src/registry/delivery-status.js` (`writeDeliveryStatus`) yang menulis `✅`/`❌` dan tidak melempar error.
+- [x] Kumpulkan kegagalan write-back untuk ringkasan akhir.
+- [x] Perbarui seluruh baris duplikat dengan nomor yang sama; nomor yang hilang saat `clearDelivery` menggagalkan konfirmasi.
+- [x] Hanya aktif untuk `target_type === 'contact'`.
+- [x] Test: sukses, gagal (file terkunci), `missing`, status SQLite tidak berubah saat write-back gagal.
 
 ### `handleYes` personal
 
-- [ ] Cabang `plan.type === 'contact'` di `src/commands/confirm.js`.
-- [ ] Validasi chat konfirmasi sama dengan `plan.chatJid`.
-- [ ] Validasi `plan.revision === snapshot.revision` dan `stale === false`.
-- [ ] Tolak konfirmasi grup maupun personal bila ada broadcast `in_progress`; serialkan konfirmasi yang datang bersamaan.
-- [ ] `clearDelivery` untuk seluruh nomor yang disetujui; **jika gagal, jangan mulai broadcast**.
-- [ ] INSERT `broadcasts` (`target_type = 'contact'`, `tag = ''`) + `broadcast_items` (`group_id = jid`, `group_name = name || number`) dalam satu transaksi.
-- [ ] Unduh media memakai jalur existing; kegagalan unduh membatalkan plan seperti grup.
-- [ ] Ringkasan akhir menyertakan peringatan write-back bila ada.
-- [ ] Test: chat salah, revisi berubah, clearDelivery gagal (tidak ada broadcast baru), sukses, dua broadcast personal bersamaan ditolak.
+- [x] Cabang `plan.type === 'contact'` di `src/commands/confirm.js`.
+- [x] Validasi chat konfirmasi sama dengan `plan.chatJid`.
+- [x] Validasi `plan.revision === snapshot.revision` dan `stale === false`.
+- [x] Tolak konfirmasi grup maupun personal bila ada broadcast `in_progress`; serialkan konfirmasi yang datang bersamaan.
+- [x] `clearDelivery` untuk seluruh nomor yang disetujui; **jika gagal, jangan mulai broadcast**.
+- [x] INSERT `broadcasts` (`target_type = 'contact'`, `tag = ''`) + `broadcast_items` (`group_id = jid`, `group_name = name || number`) dalam satu transaksi.
+- [x] Unduh media memakai jalur existing; kegagalan unduh membatalkan plan seperti grup.
+- [x] Ringkasan akhir menyertakan peringatan write-back bila ada.
+- [x] Test: chat salah, revisi berubah, clearDelivery gagal (tidak ada broadcast baru), sukses, dua broadcast personal bersamaan ditolak.
 
 ### Resume dan abort
 
-- [ ] `handleResume`/`handleAbort` mengenali `target_type` dan menyebut jenis broadcast di pesan.
-- [ ] `!resume` hanya memproses item `pending`; tidak membaca snapshot/sync baru.
-- [ ] Laporkan item `sending` sebagai hasil tidak diketahui, termasuk jika tidak ada item `pending`; laporan personal hanya di chat owner yang benar.
-- [ ] `!abort` menandai item `pending` menjadi `skipped` dan tidak mengklaim pesan yang sedang dikirim dibatalkan.
-- [ ] `notifyInterrupted` menyebut jenis broadcast dan jumlah belum diproses.
-- [ ] Test: resume personal melanjutkan sisa item, abort personal menyisakan item `skipped`, resume tidak mengulang item `failed`.
+- [x] `handleResume`/`handleAbort` mengenali `target_type` dan menyebut jenis broadcast di pesan.
+- [x] `!resume` hanya memproses item `pending`; tidak membaca snapshot/sync baru.
+- [x] Laporkan item `sending` sebagai hasil tidak diketahui, termasuk jika tidak ada item `pending`; laporan personal hanya di chat owner yang benar.
+- [x] `!abort` menandai item `pending` menjadi `skipped` dan tidak mengklaim pesan yang sedang dikirim dibatalkan.
+- [x] `notifyInterrupted` menyebut jenis broadcast dan jumlah belum diproses.
+- [x] Test: resume personal melanjutkan sisa item, abort personal menyisakan item `skipped`, resume tidak mengulang item `failed`.
 
 ### Pengiriman
 
-- [ ] Pastikan `sendOne` tidak berubah dan menerima JID dari `broadcast_items.group_id`.
-- [ ] Verifikasi format JID (`@s.whatsapp.net`) terhadap versi Baileys yang terpasang.
+- [x] Pastikan `sendOne` tidak berubah dan menerima JID dari `broadcast_items.group_id`.
+- [x] Verifikasi format JID (`@s.whatsapp.net`) terhadap versi Baileys yang terpasang.
 - [ ] Uji kirim manual ke satu nomor uji (termasuk akun yang memakai LID) sebelum rilis.
+
+**Catatan §6 (4 Des 2026):** `runBroadcast` memakai lock modul `engineRunning` sehingga hanya satu engine berjalan; item diubah ke `sending` tepat sebelum `sendFn` dan hanya item `pending` yang diproses, jadi sisa `sending` dilaporkan sebagai hasil tidak diketahui dan tidak dikirim ulang. Status broadcast diperiksa ulang sebelum setiap item, dan `completed` hanya ditulis bila status masih `in_progress` (abort tidak tertimpa). `onItemDone`/`onProgress` yang melempar error hanya dicatat ke console. `writeDeliveryStatus` tidak pernah melempar; `createDeliveryTracker` mengumpulkan kegagalan dan nomor `missing` untuk ringkasan. `!yes` personal memvalidasi chat, revisi, `stale`, dan tidak adanya broadcast lain sebelum `clearDelivery`; kegagalan atau nomor hilang saat clear membatalkan plan tanpa membuat baris `broadcasts`. Resume/abort memilih satu-satunya baris `in_progress`, menolak konflik, dan untuk personal hanya berjalan di chat pribadi owner. Format JID diverifikasi lewat dokumentasi Baileys untuk versi terpasang `7.0.0-rc14`: `[kode negara][nomor]@s.whatsapp.net` tanpa `+`, sesuai keluaran `toJid()`. Test: 216 hijau.
 
 ---
 

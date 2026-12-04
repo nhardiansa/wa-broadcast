@@ -123,3 +123,107 @@ test('runBroadcast resumes from existing sent count (skips done items)', async (
   db.close();
   resetDb();
 });
+
+test('runBroadcast calls onItemDone after SQLite update and before onProgress', async () => {
+  const { db, bid } = setupDb();
+  const events = [];
+  await runBroadcast({
+    db, broadcastId: bid, delayMin: 0, delayMax: 0,
+    sendFn: async () => {},
+    onItemDone: async ({ item, ok, error }) => {
+      const row = db.prepare('SELECT status FROM broadcast_items WHERE id=?').get(item.id);
+      events.push({ name: item.group_name, ok, error, statusAtCallback: row.status });
+    },
+    onProgress: async (info) => events.push({ progress: info.group })
+  });
+  assert.deepStrictEqual(events.map(e => e.name || e.progress), ['Grup 1', 'Grup 1', 'Grup 2', 'Grup 2', 'Grup 3', 'Grup 3']);
+  assert.strictEqual(events[0].statusAtCallback, 'sent');
+  assert.strictEqual(events[0].ok, true);
+  db.close();
+  resetDb();
+});
+
+test('runBroadcast marks item failed and passes the error to onItemDone', async () => {
+  const { db, bid } = setupDb();
+  const done = [];
+  await runBroadcast({
+    db, broadcastId: bid, delayMin: 0, delayMax: 0,
+    sendFn: async () => { throw new Error('timeout'); },
+    onItemDone: async (info) => done.push(info)
+  });
+  assert.strictEqual(done.length, 3);
+  assert.strictEqual(done[0].ok, false);
+  assert.strictEqual(done[0].error, 'timeout');
+  db.close();
+  resetDb();
+});
+
+test('runBroadcast keeps going when onProgress or onItemDone throws', async () => {
+  const { db, bid } = setupDb();
+  const calls = [];
+  await runBroadcast({
+    db, broadcastId: bid, delayMin: 0, delayMax: 0,
+    sendFn: async (b, item) => { calls.push(item.group_id); },
+    onItemDone: async () => { throw new Error('write-back down'); },
+    onProgress: async () => { throw new Error('reply down'); }
+  });
+  assert.deepStrictEqual(calls, ['g1@g.us', 'g2@g.us', 'g3@g.us']);
+  const b = db.prepare('SELECT * FROM broadcasts WHERE id=?').get(bid);
+  assert.strictEqual(b.status, 'completed');
+  assert.strictEqual(b.sent, 3);
+  db.close();
+  resetDb();
+});
+
+test('runBroadcast leaves a leftover sending item untouched and does not resend it', async () => {
+  const { db, bid } = setupDb();
+  db.prepare("UPDATE broadcast_items SET status='sending' WHERE group_id=?").run('g2@g.us');
+  const calls = [];
+  await runBroadcast({
+    db, broadcastId: bid, delayMin: 0, delayMax: 0,
+    sendFn: async (b, item) => { calls.push(item.group_id); }
+  });
+  assert.deepStrictEqual(calls, ['g1@g.us', 'g3@g.us']);
+  const item = db.prepare("SELECT status FROM broadcast_items WHERE group_id=?").get('g2@g.us');
+  assert.strictEqual(item.status, 'sending');
+  db.close();
+  resetDb();
+});
+
+test('runBroadcast stops sending when the broadcast is aborted mid-run', async () => {
+  const { db, bid } = setupDb();
+  const calls = [];
+  await runBroadcast({
+    db, broadcastId: bid, delayMin: 0, delayMax: 0,
+    sendFn: async (b, item) => { calls.push(item.group_id); },
+    onItemDone: async () => {
+      if (calls.length === 1) {
+        db.prepare("UPDATE broadcasts SET status='aborted' WHERE id=?").run(bid);
+      }
+    }
+  });
+  assert.deepStrictEqual(calls, ['g1@g.us']);
+  const b = db.prepare('SELECT * FROM broadcasts WHERE id=?').get(bid);
+  assert.strictEqual(b.status, 'aborted');
+  db.close();
+  resetDb();
+});
+
+test('runBroadcast rejects a second engine while one is running', async () => {
+  const { db, bid } = setupDb();
+  let release;
+  const gate = new Promise(r => { release = r; });
+  const first = runBroadcast({
+    db, broadcastId: bid, delayMin: 0, delayMax: 0,
+    sendFn: async () => { await gate; }
+  });
+  await new Promise(r => setTimeout(r, 10));
+  await assert.rejects(
+    () => runBroadcast({ db, broadcastId: bid, delayMin: 0, delayMax: 0, sendFn: async () => {} }),
+    /Masih ada broadcast/
+  );
+  release();
+  await first;
+  db.close();
+  resetDb();
+});

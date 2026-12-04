@@ -18,4 +18,8 @@ function toJid(normalized) {
   return `${normalized}${JID_SUFFIX}`;
 }
 
-module.exports = { normalizeNumber, toJid };
+function fromJid(jid) {
+  return normalizeNumber(String(jid ?? '').split('@')[0].split(':')[0]);
+}
+
+module.exports = { normalizeNumber, toJid, fromJid };
