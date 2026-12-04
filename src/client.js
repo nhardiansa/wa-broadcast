@@ -5,6 +5,7 @@ const {
 } = require('@whiskeysockets/baileys');
 const { Boom } = require('@hapi/boom');
 const qrcode = require('qrcode-terminal');
+const logger = require('./logger');
 
 const AUTH_DIR = 'auth_info_baileys';
 
@@ -13,7 +14,8 @@ async function createClient() {
 
   const sock = makeWASocket({
     auth: state,
-    markOnlineOnConnect: true
+    markOnlineOnConnect: true,
+    logger: logger.silentLogger()
   });
 
   sock.ev.on('creds.update', saveCreds);
@@ -24,11 +26,11 @@ async function createClient() {
   sock.ev.on('connection.update', (update) => {
     const { connection, qr } = update;
     if (qr) {
-      console.log('Scan QR ini dengan WhatsApp Anda (Menu > Perangkat Tertaut):');
+      logger.log('Menunggu pemindaian QR. WhatsApp > Perangkat tertaut > Tautkan perangkat.');
       qrcode.generate(qr, { small: true });
     }
     if (connection === 'open') {
-      console.log('Client is ready.');
+      logger.log('WhatsApp terhubung. Bot siap menerima perintah.');
       readyResolve();
     }
   });

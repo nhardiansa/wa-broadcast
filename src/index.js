@@ -15,6 +15,7 @@ const { handleBcp } = require('./commands/bcp');
 const { handleYes, handleCancel, handleResume, handleAbort } = require('./commands/confirm');
 const { handleHelp, handleGroupTags } = require('./commands/help');
 const { notifyInterrupted } = require('./broadcast/resume');
+const logger = require('./logger');
 
 const configPath = path.join(__dirname, '..', 'config.json');
 const config = loadConfig(configPath);
@@ -22,6 +23,16 @@ const registry = createRegistry(config);
 const contactsRegistry = createContactsRegistry(config);
 const db = getDb(path.join(__dirname, '..', config.db_path));
 const lidMap = loadLidMap(path.join(__dirname, '..', AUTH_DIR));
+
+function describeClose(statusCode) {
+  if (statusCode === 405) return 'WhatsApp menolak versi WhatsApp Web bot (405). Perbarui Baileys.';
+  if (statusCode === 401) return 'Sesi berakhir. Hapus auth_info_baileys lalu scan QR baru.';
+  if (statusCode === 403) return 'Akses ditolak WhatsApp (403).';
+  if (statusCode === 408 || statusCode === 428) return 'Koneksi terputus sementara.';
+  if (statusCode === 440) return 'Sesi dipakai perangkat lain.';
+  if (statusCode === 503) return 'Layanan WhatsApp tidak tersedia.';
+  return `Koneksi terputus${statusCode ? ` (kode ${statusCode})` : ''}.`;
+}
 
 async function connect() {
   const planStore = new PlanStore();
@@ -83,32 +94,37 @@ async function connect() {
             break;
         }
       } catch (err) {
-        console.error('Handler error:', err);
+        logger.error('Gagal memproses pesan masuk.', err);
       }
     }
   });
 
+  let lastCloseMessage = null;
   sock.ev.on('connection.update', (update) => {
     const { connection, lastDisconnect } = update;
-    if (connection === 'close') {
-      const statusCode = (lastDisconnect && lastDisconnect.error instanceof Boom)
-        ? lastDisconnect.error.output.statusCode
-        : undefined;
-      const shouldReconnect = statusCode !== DisconnectReason.loggedOut;
-      if (shouldReconnect) {
-        console.log('Disconnected, reconnecting in 3s...');
-        setTimeout(connect, 3000);
-      } else {
-        console.log('Logged out. Hapus folder auth_info_baileys/ lalu jalankan ulang untuk QR baru.');
-      }
+    if (connection !== 'close') return;
+    const statusCode = (lastDisconnect && lastDisconnect.error instanceof Boom)
+      ? lastDisconnect.error.output.statusCode
+      : undefined;
+    if (statusCode === DisconnectReason.loggedOut) {
+      logger.log('Sesi berakhir. Hapus folder auth_info_baileys lalu jalankan ulang untuk QR baru.');
+      return;
     }
+    const message = describeClose(statusCode);
+    if (message !== lastCloseMessage) {
+      logger.error(`${message} Mencoba menyambung ulang.`, lastDisconnect && lastDisconnect.error);
+      lastCloseMessage = message;
+    }
+    setTimeout(connect, 3000);
   });
 
   await ready;
+  lastCloseMessage = null;
   await notifyInterrupted({ sock, db, owner: ownerJid });
 }
 
+logger.log('Memulai bot WhatsApp...');
 connect().catch(err => {
-  console.error('Fatal:', err);
+  logger.error('Bot berhenti karena error fatal.', err);
   process.exit(1);
 });
